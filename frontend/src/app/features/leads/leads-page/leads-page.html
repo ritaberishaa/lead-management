@@ -1,0 +1,297 @@
+<app-page-header
+  title="Leads"
+  [description]="description()"
+>
+  <!-- On phones the top bar already has a New lead button -->
+  <a routerLink="/leads/new" class="btn btn-primary max-md:hidden">
+    <lucide-icon [img]="icons.plus" [size]="15" />
+    New lead
+  </a>
+</app-page-header>
+
+<section class="card" aria-label="Leads">
+  <!--
+    Toolbar. Phones: search and a Filters toggle, then the collapsible filters, then sorting.
+    Tablet and up: search with sorting on the right, and the filters on a second row.
+  -->
+  <div class="flex flex-wrap items-center gap-2 border-b border-zinc-100 p-3">
+    <div class="relative min-w-0 flex-1 md:max-w-sm">
+      <lucide-icon [img]="icons.search" [size]="15" class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-zinc-400" />
+      <input
+        type="search"
+        class="input input-sm pr-8 pl-8 [&::-webkit-search-cancel-button]:hidden"
+        placeholder="Search name, email or phone"
+        aria-label="Search leads by name, email or phone"
+        maxlength="100"
+        [value]="searchText()"
+        (input)="searchText.set($any($event.target).value)"
+        (keydown.escape)="clearSearch()"
+      />
+      @if (searchText()) {
+        <button type="button" class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700" (click)="clearSearch()" aria-label="Clear search">
+          <lucide-icon [img]="icons.clear" [size]="13" />
+        </button>
+      }
+    </div>
+    <button
+      type="button"
+      class="btn btn-secondary md:hidden"
+      (click)="filtersOpen.set(!filtersOpen())"
+      [attr.aria-expanded]="filtersOpen()"
+      aria-controls="lead-filters"
+    >
+      <lucide-icon [img]="icons.filters" [size]="15" />
+      Filters
+      @if (activeFilterCount() > 0) {
+        <span class="tabular rounded bg-brand-700 px-1.5 text-[11px] text-white">{{ activeFilterCount() }}</span>
+      }
+    </button>
+
+    <div id="lead-filters" class="grid w-full grid-cols-2 gap-2 md:order-last md:flex md:flex-wrap md:items-center" [class.hidden]="!filtersOpen()">
+      <select class="input input-sm md:w-auto md:min-w-36" aria-label="Filter by status" (change)="onStatusChange($any($event.target).value)">
+        <option value="" [selected]="!query().status">All statuses</option>
+        @for (status of statuses; track status) {
+          <option [value]="status" [selected]="query().status === status">{{ statusLabels[status] }}</option>
+        }
+      </select>
+      <select class="input input-sm md:w-auto md:min-w-36" aria-label="Filter by source" (change)="onSourceChange($any($event.target).value)">
+        <option value="" [selected]="!query().source">All sources</option>
+        @for (source of sources; track source) {
+          <option [value]="source" [selected]="query().source === source">{{ sourceLabels[source] }}</option>
+        }
+      </select>
+      <select class="input input-sm md:w-auto md:min-w-40" aria-label="Filter by advisor" (change)="onAdvisorChange($any($event.target).value)">
+        <option value="" [selected]="advisorFilterValue() === ''">All advisors</option>
+        <option value="unassigned" [selected]="advisorFilterValue() === 'unassigned'">Unassigned</option>
+        @for (advisor of advisorOptions(); track advisor.id) {
+          <option [value]="advisor.id.toString()" [selected]="advisorFilterValue() === advisor.id.toString()">{{ advisor.fullName }}</option>
+        }
+      </select>
+      <div class="col-span-2 flex gap-2">
+        <button
+          type="button"
+          class="btn flex-1 md:flex-none"
+          [class]="query().overdue ? 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100' : 'btn-secondary'"
+          [attr.aria-pressed]="query().overdue"
+          (click)="updateQuery({ overdue: !query().overdue })"
+        >
+          <lucide-icon [img]="icons.overdue" [size]="14" />
+          Overdue
+        </button>
+        <button
+          type="button"
+          class="btn flex-1 md:flex-none"
+          [class]="query().duplicates ? 'border border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100' : 'btn-secondary'"
+          [attr.aria-pressed]="query().duplicates"
+          (click)="updateQuery({ duplicates: !query().duplicates })"
+        >
+          <lucide-icon [img]="icons.duplicate" [size]="14" />
+          Duplicates
+        </button>
+      </div>
+      @if (advisorsState().status === 'error') {
+        <p class="col-span-2 text-[12.5px] text-rose-700 md:w-full" role="alert">
+          The advisor list could not be loaded, so you can only filter by “Unassigned”.
+          <button type="button" class="font-medium underline underline-offset-2" (click)="retryAdvisors()">Try again</button>
+        </p>
+      }
+    </div>
+
+    <div class="flex w-full items-center gap-2 md:ml-auto md:w-auto">
+      @if (filtersActive()) {
+        <button type="button" class="btn btn-ghost" (click)="resetFilters()">
+          <lucide-icon [img]="icons.reset" [size]="14" />
+          Reset
+        </button>
+      }
+      <select class="input input-sm flex-1 md:w-auto md:flex-none" aria-label="Sort leads" (change)="onSortChange($any($event.target).value)">
+        @for (option of sortOptions; track option.value) {
+          <option [value]="option.value" [selected]="sortValue() === option.value">{{ option.label }}</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="relative">
+    @if (loading() && result()) {
+      <!-- Refreshing: keep the current rows visible and show a thin progress bar -->
+      <div class="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-brand-100" role="progressbar" aria-label="Loading leads">
+        <div class="h-full w-2/5 animate-progress bg-brand-600"></div>
+      </div>
+    }
+
+    @if (error(); as error) {
+      <app-error-state [error]="error" context="leads" (retry)="retry()" />
+    } @else if (!result()) {
+      <!-- First load: skeleton rows -->
+      <div aria-busy="true" aria-label="Loading leads">
+        @for (row of [1, 2, 3, 4, 5, 6]; track row) {
+          <div class="flex items-center gap-4 border-b border-zinc-100 px-4 py-3.5">
+            <div class="skeleton size-6 rounded-full"></div>
+            <div class="flex-1 space-y-1.5"><div class="skeleton h-3 w-40"></div><div class="skeleton h-2.5 w-56"></div></div>
+            <div class="skeleton hidden h-5 w-20 lg:block"></div>
+            <div class="skeleton hidden h-3 w-24 lg:block"></div>
+            <div class="skeleton h-3 w-14"></div>
+          </div>
+        }
+      </div>
+    } @else if (result()!.totalCount === 0) {
+      @if (filtersActive()) {
+        <app-empty-state title="No leads match your filters" description="Try a different search term or remove some filters." [icon]="icons.noResults">
+          <button type="button" class="btn btn-secondary" (click)="resetFilters()">
+            <lucide-icon [img]="icons.reset" [size]="14" />
+            Reset filters
+          </button>
+        </app-empty-state>
+      } @else {
+        <app-empty-state title="No leads yet" description="Leads you create will appear here.">
+          <a routerLink="/leads/new" class="btn btn-primary">
+            <lucide-icon [img]="icons.plus" [size]="15" />
+            New lead
+          </a>
+        </app-empty-state>
+      }
+    } @else {
+      <div class="transition-opacity duration-150" [class.opacity-60]="loading()">
+        <!--
+          Desktop table. The essential columns show from 1024px; phone, created date and source are added
+          as the card gets wider, so the table fits without horizontal scrolling at common laptop widths.
+        -->
+        <div class="hidden overflow-x-auto lg:block">
+          <table class="w-full text-[13px]">
+            <caption class="sr-only">Leads, {{ sortLabel().toLowerCase() }}</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="table-th pl-4">Lead</th>
+                <th scope="col" class="table-th hidden min-[1440px]:table-cell">Phone</th>
+                <th scope="col" class="table-th hidden min-[1600px]:table-cell">Source</th>
+                <th scope="col" class="table-th">Status</th>
+                <th scope="col" class="table-th">Advisor</th>
+                <th scope="col" class="table-th text-right" [attr.aria-sort]="ariaSort('value')">
+                  <ng-container [ngTemplateOutlet]="sortButton" [ngTemplateOutletContext]="{ field: 'value', label: 'Value' }" />
+                </th>
+                <th scope="col" class="table-th">Priority</th>
+                <th scope="col" class="table-th" [attr.aria-sort]="ariaSort('nextFollowUpAt')">
+                  <ng-container [ngTemplateOutlet]="sortButton" [ngTemplateOutletContext]="{ field: 'nextFollowUpAt', label: 'Follow-up' }" />
+                </th>
+                <th scope="col" class="table-th hidden 2xl:table-cell" [attr.aria-sort]="ariaSort('createdAt')">
+                  <ng-container [ngTemplateOutlet]="sortButton" [ngTemplateOutletContext]="{ field: 'createdAt', label: 'Created' }" />
+                </th>
+                <th scope="col" class="table-th hidden w-10 pr-4 xl:table-cell"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (lead of result()!.items; track lead.id) {
+                <tr class="group cursor-pointer transition-colors hover:bg-zinc-50/80" (click)="openFromRow($event, lead)">
+                  <td class="table-td max-w-[320px] pl-4">
+                    <div class="flex items-center gap-2">
+                      <a [routerLink]="['/leads', lead.id]" class="truncate font-medium text-zinc-900 hover:text-brand-700 hover:underline">{{ lead.fullName }}</a>
+                      @if (lead.isPossibleDuplicate) {
+                        <app-flag-badge flag="duplicate" />
+                      }
+                    </div>
+                    <p class="truncate text-[12px] text-zinc-500">{{ lead.email }}</p>
+                  </td>
+                  <td class="table-td tabular hidden text-zinc-600 min-[1440px]:table-cell">{{ lead.phone }}</td>
+                  <td class="table-td hidden text-zinc-600 min-[1600px]:table-cell">{{ sourceLabels[lead.source] }}</td>
+                  <td class="table-td"><app-status-badge [status]="lead.status" /></td>
+                  <td class="table-td">
+                    @if (lead.advisorName) {
+                      <span class="inline-flex items-center gap-2 text-zinc-700"><app-avatar [name]="lead.advisorName" />{{ lead.advisorName }}</span>
+                    } @else {
+                      <span class="text-zinc-500">Unassigned</span>
+                    }
+                  </td>
+                  <td class="table-td tabular text-right font-medium text-zinc-900">{{ lead.value | currency: 'EUR' : 'symbol' : '1.0-2' }}</td>
+                  <td class="table-td"><app-priority-indicator [priority]="lead.priority" /></td>
+                  <td class="table-td">
+                    @if (lead.nextFollowUpAt) {
+                      <p class="tabular text-zinc-700" [title]="lead.nextFollowUpAt | date: 'medium'">{{ lead.nextFollowUpAt | date: 'd MMM y' }}</p>
+                      @if (lead.isOverdue) {
+                        <app-flag-badge flag="overdue" class="mt-0.5 block" />
+                      } @else {
+                        <p class="text-[12px] text-zinc-500">{{ relative(lead.nextFollowUpAt) }}</p>
+                      }
+                    } @else {
+                      <span class="text-zinc-500">Not scheduled</span>
+                    }
+                  </td>
+                  <td class="table-td tabular hidden text-zinc-600 2xl:table-cell">{{ lead.createdAt | date: 'd MMM y' }}</td>
+                  <td class="table-td hidden pr-4 text-right xl:table-cell">
+                    <a [routerLink]="['/leads', lead.id]" class="btn btn-ghost btn-icon size-7 text-zinc-500 group-hover:text-zinc-700" [attr.aria-label]="'View or edit ' + lead.fullName">
+                      <lucide-icon [img]="icons.open" [size]="16" />
+                    </a>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Phone and tablet list -->
+        <ul class="divide-y divide-zinc-100 lg:hidden">
+          @for (lead of result()!.items; track lead.id) {
+            <li>
+              <a [routerLink]="['/leads', lead.id]" class="block px-4 py-3.5 active:bg-zinc-50">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="truncate text-[14px] font-medium text-zinc-900">{{ lead.fullName }}</p>
+                    <p class="truncate text-[12.5px] text-zinc-500">{{ lead.email }} · <span class="tabular">{{ lead.phone }}</span></p>
+                  </div>
+                  <app-status-badge [status]="lead.status" />
+                </div>
+                <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12.5px] text-zinc-600">
+                  <span class="tabular font-semibold text-zinc-900">{{ lead.value | currency: 'EUR' : 'symbol' : '1.0-2' }}</span>
+                  <app-priority-indicator [priority]="lead.priority" />
+                  <span>{{ lead.advisorName ?? 'Unassigned' }}</span>
+                  <span class="text-zinc-500">{{ sourceLabels[lead.source] }} · {{ lead.createdAt | date: 'd MMM y' }}</span>
+                </div>
+                @if (lead.isOverdue || lead.isPossibleDuplicate || lead.nextFollowUpAt) {
+                  <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                    @if (lead.isOverdue) {
+                      <app-flag-badge flag="overdue" />
+                    }
+                    @if (lead.isPossibleDuplicate) {
+                      <app-flag-badge flag="duplicate" />
+                    }
+                    @if (lead.nextFollowUpAt && !lead.isOverdue) {
+                      <span class="text-[12px] text-zinc-500">Follow-up {{ relative(lead.nextFollowUpAt) }}</span>
+                    }
+                  </div>
+                }
+              </a>
+            </li>
+          }
+        </ul>
+      </div>
+
+      <div class="border-t border-zinc-100">
+        <app-pagination
+          [page]="result()!.page"
+          [pageSize]="result()!.pageSize"
+          [totalCount]="result()!.totalCount"
+          [totalPages]="result()!.totalPages"
+          (pageChange)="goToPage($event)"
+          (pageSizeChange)="updateQuery({ pageSize: $event })"
+        />
+      </div>
+    }
+  </div>
+</section>
+
+<ng-template #sortButton let-field="field" let-label="label">
+  <button
+    type="button"
+    class="-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 uppercase hover:bg-zinc-200/60 hover:text-zinc-800"
+    [class.text-zinc-900]="query().sortBy === field"
+    (click)="toggleSort(field)"
+  >
+    {{ label }}
+    @if (query().sortBy === field) {
+      <lucide-icon [img]="query().sortDirection === 'asc' ? icons.asc : icons.desc" [size]="12" [strokeWidth]="2.25" />
+    } @else {
+      <lucide-icon [img]="icons.sort" [size]="12" class="opacity-50" />
+    }
+  </button>
+</ng-template>

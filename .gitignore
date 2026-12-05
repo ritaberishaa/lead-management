@@ -1,0 +1,22 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vs/
+*.swp
+.vscode/*
+!.vscode/extensions.json
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+
+# Environment / secrets
+.env
+.env.*
+*.pfx
+
+# Original assignment documents (recruitment material, kept locally only)
+/Angular candidate technical assignment.pdf
+/NET Backend Developer*.docx

@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="LeadManagement.Api/LeadManagement.Api.csproj" />
+  <Project Path="LeadManagement.Core/LeadManagement.Core.csproj" />
+  <Project Path="LeadManagement.Infrastructure/LeadManagement.Infrastructure.csproj" />
+  <Project Path="LeadManagement.Tests/LeadManagement.Tests.csproj" />
+</Solution>

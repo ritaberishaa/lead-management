@@ -1,0 +1,137 @@
+# Example requests for the Lead Management API.
+# Run the API first (dotnet run --project LeadManagement.Api), then click "Send Request"
+# in Visual Studio, Rider or VS Code (REST Client extension).
+
+@baseUrl = http://localhost:5080
+
+### Dashboard statistics
+GET {{baseUrl}}/api/dashboard/stats
+Accept: application/json
+
+### Advisors
+GET {{baseUrl}}/api/advisors
+Accept: application/json
+
+### Advisor performance (unassigned leads are excluded)
+GET {{baseUrl}}/api/advisors/performance
+Accept: application/json
+
+### Leads: first page with defaults (createdAt desc, 20 per page)
+GET {{baseUrl}}/api/leads
+Accept: application/json
+
+### Leads: search across name, email and phone (phone formats are normalized)
+GET {{baseUrl}}/api/leads?search=044 123 456
+Accept: application/json
+
+### Leads: filter by status and advisor, sort by value ascending, page 1 of 2 per page
+GET {{baseUrl}}/api/leads?status=in_progress&advisorId=1&sortBy=value&sortDirection=asc&page=1&pageSize=2
+Accept: application/json
+
+### Leads: overdue follow-ups, most overdue first
+GET {{baseUrl}}/api/leads?overdue=true&sortBy=nextFollowUpAt&sortDirection=asc
+Accept: application/json
+
+### Leads: unassigned only
+GET {{baseUrl}}/api/leads?unassigned=true
+Accept: application/json
+
+### Leads: overdue follow-ups only
+GET {{baseUrl}}/api/leads?overdue=true
+Accept: application/json
+
+### Leads: possible duplicates only
+GET {{baseUrl}}/api/leads?duplicates=true
+Accept: application/json
+
+### Leads: invalid parameters -> 400 ProblemDetails with one error per parameter
+GET {{baseUrl}}/api/leads?pageSize=500&sortBy=foo&status=open
+Accept: application/json
+
+### Lead details
+GET {{baseUrl}}/api/leads/1
+Accept: application/json
+
+### Unknown lead -> 404 ProblemDetails
+GET {{baseUrl}}/api/leads/999
+Accept: application/json
+
+### Create a lead -> 201 Created + Location header
+# The phone duplicates lead 3 in a different format, so both leads get isPossibleDuplicate: true.
+POST {{baseUrl}}/api/leads
+Content-Type: application/json
+
+{
+  "fullName": "Elira B.",
+  "email": "elira.b@email.com",
+  "phone": "049/222/333",
+  "source": "referral",
+  "status": "new",
+  "advisorId": 2,
+  "nextFollowUpAt": "2026-12-10T09:00:00Z",
+  "value": 6000
+}
+
+### Update a lead -> 200 with the updated lead (id and createdAt never change)
+# "version" is the version from the last GET (1 for an unchanged seed lead); the response has version 2.
+PUT {{baseUrl}}/api/leads/2
+Content-Type: application/json
+
+{
+  "fullName": "Luan G.",
+  "email": "LUAN.GASHI@email.com",
+  "phone": "044-123-456",
+  "source": "facebook",
+  "status": "won",
+  "advisorId": 1,
+  "nextFollowUpAt": null,
+  "value": 5200,
+  "version": 1
+}
+
+### Same update again with the old version -> 409 Conflict (someone else saved in the meantime)
+PUT {{baseUrl}}/api/leads/2
+Content-Type: application/json
+
+{
+  "fullName": "Luan G.",
+  "email": "LUAN.GASHI@email.com",
+  "phone": "044-123-456",
+  "source": "facebook",
+  "status": "lost",
+  "advisorId": 1,
+  "nextFollowUpAt": null,
+  "value": 5200,
+  "version": 1
+}
+
+### Date without a UTC offset -> 400 (the server would otherwise have to guess the time zone)
+POST {{baseUrl}}/api/leads
+Content-Type: application/json
+
+{
+  "fullName": "Drita Hoxha",
+  "email": "drita@email.com",
+  "phone": "049 111 222",
+  "source": "website",
+  "status": "new",
+  "nextFollowUpAt": "2026-12-10T09:00:00",
+  "value": 100
+}
+
+### Invalid body -> 400 with field-level errors
+POST {{baseUrl}}/api/leads
+Content-Type: application/json
+
+{
+  "fullName": "Al",
+  "email": "not-an-email",
+  "phone": "12-34",
+  "source": "tiktok",
+  "status": "new",
+  "advisorId": 99,
+  "value": -1
+}
+
+### Health check
+GET {{baseUrl}}/health

@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\LeadManagement.Core\LeadManagement.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Unit tests evaluate the internal query expressions (LeadQueries) directly. -->
+    <InternalsVisibleTo Include="LeadManagement.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+  </ItemGroup>
+
+</Project>
