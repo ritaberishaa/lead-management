@@ -13,8 +13,10 @@ npm run start:mock   # mock mode: in-browser data, no backend needed
 ## Test and build
 
 ```bash
-npm test             # Vitest, single run (108 tests)
+npm test             # Vitest, single run (137 tests)
 npm run test:watch
+npm run e2e          # Playwright end-to-end tests against the real API and mock mode (32 tests)
+npm run e2e:report   # opens the report of the last end-to-end run
 npm run build        # production build in dist/ (API mode)
 npm run build:mock   # production build with mock data
 ```
@@ -25,6 +27,7 @@ npm run build:mock   # production build with mock data
 src/app/
 ├── core/
 │   ├── business/       lead-rules.ts: normalization, duplicates, overdue, priority, conversion, statistics
+│   │                   lead-validation.ts: the backend's validation rules, shared by the form and mock mode
 │   ├── data/           LeadManagementApi (abstract) with HTTP and mock implementations, ApiError,
 │   │                   URL <-> query mapping, CLOCK token, load-state helper
 │   ├── models/         Lead, Advisor, dashboard types and label maps
@@ -36,6 +39,8 @@ src/app/
     ├── leads/          list (search, filters, sorting, paging in the URL) and details/edit (reactive form)
     └── advisors/       advisor performance
 ```
+
+End-to-end tests are in `e2e/`: `api/` runs against the real API (seed data, journeys, accessibility), and `mock/` runs against mock mode. `npm run e2e` starts the API and both app modes itself, on ports that differ from the development ones. The first run needs a browser: `npx playwright install chromium`.
 
 ## Conventions
 

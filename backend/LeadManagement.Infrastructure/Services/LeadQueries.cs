@@ -127,7 +127,7 @@ internal static class LeadQueries
     /// stored NormalizedFullName / NormalizedEmail columns (Unicode lowercase) and compared with
     /// those: "ËLIRA" finds "Ëlira" and "çeku" finds "Çeku". When the term contains at least 3
     /// digits it is also matched against the normalized phone, so "044 123" finds "+383 44 123 456".
-    /// A "contains" match cannot use an index: this is one scan of the table (see README, Performance).
+    /// A "contains" match cannot use an index: this is one scan of the table (see README, "Database indexing strategy").
     /// </summary>
     private static Expression<Func<Lead, bool>> SearchPredicate(string search)
     {

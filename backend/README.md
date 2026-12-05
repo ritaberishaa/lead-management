@@ -9,7 +9,7 @@ dotnet run --project LeadManagement.Api
 ```
 
 - API: http://localhost:5080. Swagger UI: http://localhost:5080/swagger. Health: http://localhost:5080/health
-- The first start creates `leadmanagement.db` (next to the API project) by applying the migration and seeding the assignment data. To start again from the seed, delete the file.
+- The first start creates `leadmanagement.db` (next to the API project) by applying the migrations and seeding the assignment data. To start again from the seed, delete the file.
 - Example requests: [`LeadManagement.Api/LeadManagement.Api.http`](LeadManagement.Api/LeadManagement.Api.http)
 
 ## Test
@@ -18,7 +18,7 @@ dotnet run --project LeadManagement.Api
 dotnet test
 ```
 
-119 tests: unit tests for the business rules and validator, and integration tests that run the real API with `WebApplicationFactory` against in-memory SQLite, with the clock fixed at 4 December 2026.
+209 tests: unit tests for the business rules and validator, and integration tests that run the real API with `WebApplicationFactory` against in-memory SQLite, with the clock fixed at 4 December 2026. The integration tests also cover optimistic concurrency (409), the CHECK constraints, and the upgrade of a database created with the first migration.
 
 ## Migrations
 
@@ -33,7 +33,7 @@ dotnet ef migrations add <Name> --project LeadManagement.Infrastructure --startu
 | Project | Contents |
 | --- | --- |
 | `LeadManagement.Core` | Entities, business rules (`Rules/`), DTOs (`Contracts/`), service interfaces. No EF Core or ASP.NET dependency |
-| `LeadManagement.Infrastructure` | `DbContext`, entity configurations and indexes, migration, seed data, service implementations (the queries) |
+| `LeadManagement.Infrastructure` | `DbContext`, entity configurations and indexes, migrations, seed data, service implementations (the queries) |
 | `LeadManagement.Api` | Controllers, request DTOs and validators, ProblemDetails error handling, OpenAPI, health check |
 | `LeadManagement.Tests` | xUnit unit (`Unit/`) and integration (`Integration/`) tests |
 | `benchmarks/` | SQL script that adds 100,000 leads for performance checks |

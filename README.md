@@ -60,6 +60,8 @@ To try only the frontend, with no backend: `cd frontend && npm ci && npm run sta
 | Frontend | Angular 21: standalone components, zoneless change detection, Signals, RxJS, Reactive Forms, Router |
 | Styling | Tailwind CSS v4 with a small set of design tokens (no component library), Lucide icons, Inter font |
 | Frontend tests | Vitest (Angular's unit-test builder) with jsdom |
+| End-to-end tests | Playwright (Chromium) against the real API, with axe-core accessibility scans |
+| CI | GitHub Actions: backend, frontend and end-to-end jobs on every push and pull request |
 
 ## Prerequisites
 
@@ -78,7 +80,7 @@ dotnet run --project LeadManagement.Api
 ```
 
 - The API listens on **http://localhost:5080**. `/` redirects to Swagger UI at `/swagger`.
-- The first start applies the EF Core migration and seeds the 3 advisors and 5 leads from the assignment. The database file is `leadmanagement.db` in the folder the API is started from (normally `backend/LeadManagement.Api`).
+- The first start applies the EF Core migrations and seeds the 3 advisors and 5 leads from the assignment. The database file is `leadmanagement.db` in the folder the API is started from (normally `backend/LeadManagement.Api`).
 - `GET /health` reports whether the database is reachable.
 - Configuration is in `appsettings.json`: the connection string (`ConnectionStrings:LeadManagement`) and the allowed CORS origin for the Angular dev server (`Cors:AllowedOrigins`).
 
@@ -99,7 +101,9 @@ dotnet ef database update --project LeadManagement.Infrastructure --startup-proj
 dotnet ef migrations add <Name> --project LeadManagement.Infrastructure --startup-project LeadManagement.Api --output-dir Persistence/Migrations
 ```
 
-The migration lives in `LeadManagement.Infrastructure/Persistence/Migrations`. Seeding only runs when the `Advisors` table is empty, so restarting the API never duplicates data.
+The migrations live in `LeadManagement.Infrastructure/Persistence/Migrations`. Seeding only runs when the `Advisors` table is empty, so restarting the API never duplicates data.
+
+The second migration adds the `NormalizedFullName` and `Version` columns and the CHECK constraints. SQLite cannot add a CHECK constraint to an existing table, so the migration rebuilds the `Leads` table. A database created before it is upgraded on the next start. The migration fills `NormalizedFullName` with SQLite's `lower()`, which only lowercases A-Z, so a one-time step right after it recomputes the column for existing rows with .NET's Unicode rules.
 
 ## Frontend setup
 
@@ -111,7 +115,7 @@ npm start       # http://localhost:4200, API mode
 
 The dev server proxies every `/api` request to `http://localhost:5080` (`proxy.conf.json`), so the browser talks to one origin and no CORS setup is needed during development.
 
-Other scripts: `npm run build` (production build into `dist/`), `npm run start:mock`, `npm run build:mock`, `npm test`, `npm run test:watch`.
+Other scripts: `npm run build` (production build into `dist/`), `npm run start:mock`, `npm run build:mock`, `npm test`, `npm run test:watch`, `npm run e2e`, `npm run e2e:report`.
 
 > The `package-lock.json` was generated with npm 11 because npm 10.9 hits a known peer-dependency resolution bug ("Cannot read properties of null (reading 'edgesOut')") on a fresh install of this dependency set. `npm ci` with the committed lockfile works on npm 10 and 11.
 
@@ -126,30 +130,45 @@ The app talks to data through one abstract service, `LeadManagementApi`. Two imp
 
 The mode is chosen at build time: the `mock` configurations in `angular.json` replace `environment.ts` with `environment.mock.ts`, and `provideLeadManagementApi()` registers the matching implementation. Components never know which one they use. The sidebar shows the active mode ("Live API" or "Mock data").
 
-Mock mode applies the same business rules (duplicates, priority, overdue, conversion, advisor performance) and the same filtering, sorting and paging as the API, including the 400 and 404 errors, with a 250 ms delay so loading states are visible. Changes are kept in memory, so reloading the page restores the dataset.
+Mock mode applies the same business rules (duplicates, priority, overdue, conversion, advisor performance) and the same validation, search, filtering, sorting and paging as the API, including the 400, 404 and 409 errors with the backend's messages, with a 250 ms delay so loading states are visible. Changes are kept in memory, so reloading the page restores the dataset.
 
 ## Running the tests
 
 ```bash
-cd backend && dotnet test     # 119 tests: unit + integration (xUnit)
-cd frontend && npm test       # 108 tests: unit + component (Vitest)
+cd backend && dotnet test     # 209 tests: unit + integration (xUnit)
+cd frontend && npm test       # 137 tests: unit + component (Vitest)
+cd frontend && npm run e2e    # 32 tests: end-to-end in a real browser (Playwright)
 ```
 
-**Backend.** Unit tests cover phone and email normalization, the overdue rule with a `FakeTimeProvider` (including a check that the in-memory rule and the SQL expression agree), priority boundaries, conversion rate rounding, the entity keeping its normalized columns in sync, and the request validator. Integration tests start the real API with `WebApplicationFactory` on an in-memory SQLite database (running the real migration) with the clock fixed at 4 December 2026. They check:
+**Backend.** Unit tests cover email, phone and name normalization, the duplicate rule (empty values never match), the overdue rule with a `FakeTimeProvider` (including a check that the in-memory rule and the SQL expression agree), priority boundaries, conversion rate rounding, `totalPages`, the entity keeping its normalized columns in sync, and the request validator. Integration tests start the real API with `WebApplicationFactory` on an in-memory SQLite database (running the real migrations) with the clock fixed at 4 December 2026. They check:
 - The assignment's expected results: totals, overdue count, 50% conversion, duplicates on leads 1 and 2, priorities, and advisor performance.
-- Every filter and sort order, paging, and 400 responses for invalid parameters.
-- Create and update: 201 with a `Location` header, duplicate flags updating after a write, a closed lead no longer overdue, and the 404 and validation responses.
-- Error handling: an unhandled exception returns a 500 ProblemDetails without exception details, and unknown routes return a 404 ProblemDetails.
+- Every filter and sort order, paging (including a page far past the end), case-insensitive search with letters such as `Ë` and `Ç`, and 400 responses for invalid parameters.
+- Create and update: 201 with a `Location` header, duplicate flags updating after a write, a closed lead no longer overdue, the 404 and validation responses, and follow-up dates stored in UTC with full precision. A date without a UTC offset is rejected.
+- Overdue boundaries: a follow-up exactly now, and just before or after it, give the same answer in the `isOverdue` flag and in the SQL filter.
+- Optimistic concurrency: every update increases the version, and an update based on a stale version returns 409 and changes nothing, including two saves at the same moment.
+- The database: CHECK constraints reject invalid rows written around the API, and a database created with the first migration is upgraded without losing leads.
+- Error handling: an unhandled exception returns a 500 ProblemDetails without exception details, also in Development. Unknown routes (404), a wrong method (405), a body that is not JSON (415) and an unreadable body (400) all return ProblemDetails too.
 
-**Frontend.** Tests cover the business rules against the same expected results, mock-data parity with the API, URL ↔ query mapping, ProblemDetails parsing, form validators and mapping, and formatting helpers. Component tests on the leads page prove that a slow, older response can never overwrite newer results, that retry works, and that typing in search sends a single debounced request.
+**Frontend.** Tests cover the business rules against the same expected results, mock-data parity with the API (validation, search and version conflicts), URL ↔ query mapping, ProblemDetails parsing, form validators and mapping, and formatting helpers, including follow-up dates across a daylight-saving change. Component tests on the leads page prove that a slow, older response can never overwrite newer results, that retry works, and that typing in search sends a single debounced request. Component tests on the lead details page cover the 409 conflict message, a save that finishes after the user has left the page, and a failed advisor list.
+
+**End-to-end.** `npm run e2e` starts everything it needs: the API on port 5180 with a new SQLite database seeded with the five assignment leads, the app in API mode on port 4280, and the app in mock mode on port 4281. The normal development ports are not used, so a running setup is not affected. The tests check:
+- The untouched seed data: dashboard, search, filters, sorting, details, deep links, and back/forward navigation.
+- Journeys that create and edit their own leads: form and server validation, duplicate flags after create and edit, a version conflict, paging, an unreachable API with retry, the unsaved-changes prompt, and the phone layout.
+- Accessibility: axe-core scans (WCAG A and AA rules, up to WCAG 2.2) of every page on desktop and phone, and a keyboard-only test.
+- Mock mode, without a backend.
+
+The first run needs a browser for Playwright: `npx playwright install chromium`.
+
+**CI.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, with no secrets: the backend build and tests, the frontend tests and both builds (API mode and mock mode), and then the end-to-end suite against the real API.
 
 ## Project architecture
 
 ```
 lead-management/
+├── .github/workflows/ci.yml            GitHub Actions: backend, frontend and end-to-end jobs
 ├── backend/
 │   ├── LeadManagement.Core/            Domain: entities, business rules, DTOs, service interfaces (no EF, no ASP.NET)
-│   ├── LeadManagement.Infrastructure/  EF Core: DbContext, configurations, migration, seed data, service implementations
+│   ├── LeadManagement.Infrastructure/  EF Core: DbContext, configurations, migrations, seed data, service implementations
 │   ├── LeadManagement.Api/             HTTP: controllers, request DTOs, validators, error handling, OpenAPI, .http file
 │   ├── LeadManagement.Tests/           xUnit unit and integration tests
 │   └── benchmarks/                     SQL script that adds 100,000 leads for the scalability check
@@ -158,6 +177,7 @@ lead-management/
 │   ├── shared/        presentational UI components and formatting helpers
 │   ├── layout/        app shell: sidebar, mobile top bar and tab bar
 │   └── features/      dashboard, leads (list + details/edit), advisors
+├── frontend/e2e/      Playwright end-to-end tests: seed data, journeys, accessibility, mock mode
 └── docs/screenshots/
 ```
 
@@ -176,6 +196,9 @@ The main decisions and the reasons for them:
 - **SQLite storage formats.** SQLite has no native `DateTimeOffset` or `decimal`. Dates are stored as UTC ISO-8601 text, which sorts and compares correctly as text, and money as integer cents, which sorts exactly. This keeps sorting, filtering and sums inside SQL, verified against a real database.
 - **Unassigned leads are excluded from advisor performance.** They belong to no advisor. The dashboard reports them separately (`unassignedLeads`) and the UI notes the exclusion.
 - **Extra list filters.** Beyond the required ones, the API offers `unassigned`, `overdue` and `duplicates` filters and a `nextFollowUpAt` sort, because the UI needs "show me what needs attention" views.
+- **Optimistic concurrency with a version number.** Without it, the last save would silently overwrite someone else's changes. EF Core adds `WHERE Version = <version read>` to the `UPDATE`, so two saves at the same moment are also caught. The version travels in the JSON body and response, and a stale one returns 409.
+- **Dates must carry a UTC offset.** A date without one would be read in the server's time zone, so the stored moment would depend on where the server runs.
+- **Search on normalized names.** SQLite's `LIKE` ignores case only for A-Z. Names are also stored in a `NormalizedFullName` column (Unicode lowercase), and the search term is normalized the same way, so `ËLIRA` finds `Ëlira` and `ÇEKU` finds `Çeku`. It is still one SQL query, with no rows loaded into memory.
 - **Frontend state without a store library.** Signals hold UI state, RxJS handles async work (debounce, `switchMap` cancellation), and the URL is the source of truth for list filters. NgRx would be overkill here.
 - **Tailwind CSS instead of SCSS.** The brief suggested SCSS, but Tailwind v4 does not support Sass preprocessing. The project uses plain CSS with Tailwind utilities, plus a few component classes in `styles.css`, for a consistent custom design system without a UI library.
 
@@ -189,7 +212,7 @@ Interactive documentation: **http://localhost:5080/swagger**. The OpenAPI docume
 | GET | `/api/leads` | Search, filter, sort and page leads | 200 | 400 |
 | GET | `/api/leads/{id}` | One lead with computed fields | 200 | 404 |
 | POST | `/api/leads` | Create a lead | 201 + `Location` | 400 |
-| PUT | `/api/leads/{id}` | Update a lead | 200 | 400, 404 |
+| PUT | `/api/leads/{id}` | Update a lead | 200 | 400, 404, 409 |
 | GET | `/api/advisors` | Advisors, ordered by name | 200 | |
 | GET | `/api/advisors/performance` | Performance per advisor | 200 | |
 | GET | `/health` | Database health check | 200 / 503 | |
@@ -198,7 +221,7 @@ Interactive documentation: **http://localhost:5080/swagger**. The OpenAPI docume
 
 | Parameter | Values | Default |
 | --- | --- | --- |
-| `search` | Case-insensitive match on name, email or phone. A term with 3+ digits also matches the normalized phone, so `044 123` finds `+383 44 123 456`. Max 100 characters. | |
+| `search` | Case-insensitive match on name, email or phone, also for letters such as `Ë` and `Ç`. A term with 3+ digits also matches the normalized phone, so `044 123` finds `+383 44 123 456`. Max 100 characters. | |
 | `status` | `new`, `in_progress`, `won`, `lost` | |
 | `source` | `website`, `facebook`, `google`, `referral` | |
 | `advisorId` | Advisor id (positive integer) | |
@@ -220,7 +243,7 @@ Results are ordered by the sort field, then by id, so paging is stable. A page p
       "id": 5, "fullName": "Arta Morina", "email": "arta@email.com", "phone": "+383 48 777 888",
       "source": "website", "status": "in_progress", "advisorId": null, "advisorName": null,
       "createdAt": "2026-05-05T16:45:00+00:00", "nextFollowUpAt": "2026-05-09T11:00:00+00:00",
-      "value": 1500, "priority": "medium", "isOverdue": true, "isPossibleDuplicate": false
+      "value": 1500, "version": 1, "priority": "medium", "isOverdue": true, "isPossibleDuplicate": false
     }
   ],
   "page": 1, "pageSize": 1, "totalCount": 5, "totalPages": 5
@@ -237,10 +260,23 @@ Results are ordered by the sort field, then by id, so paging is stable. A page p
 | `source` | Required: `website`, `facebook`, `google` or `referral` |
 | `status` | Required: `new`, `in_progress`, `won` or `lost` |
 | `advisorId` | Optional. If set, the advisor must exist |
-| `nextFollowUpAt` | Optional ISO-8601 date-time. Stored in UTC |
+| `nextFollowUpAt` | Optional ISO-8601 date-time with a UTC offset (`2026-12-05T09:00:00Z` or `...+01:00`). A date without an offset is rejected. Stored in UTC |
 | `value` | Required, 0 to 999,999,999.99, at most 2 decimals |
+| `version` | `PUT` only, required: the `version` of the lead as it was read. Ignored by `POST` |
 
 Enums are serialized as the lower-case strings the frontend contract uses. Dates are ISO-8601 with an offset.
+
+**Concurrent edits.** Every lead has a `version`, starting at 1 and increased by every update. A `PUT` must send the version it read. If the lead was saved again since then, nothing is changed and the API returns 409:
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+  "title": "The lead was changed by someone else.",
+  "status": 409,
+  "detail": "Lead 5 was saved after you loaded it (your version 1, current version 2). Load the lead again and reapply your changes.",
+  "traceId": "00-…"
+}
+```
 
 ## Business logic: where each rule lives
 
@@ -296,14 +332,15 @@ SCAN l
 
 | Request | Time |
 | --- | --- |
-| `GET /api/leads` (first page, default sort) | 1.6 ms |
-| `GET /api/leads?sortBy=value&sortDirection=desc` | 1.5 ms |
-| `GET /api/leads?page=5000` (deep page) | 3.8 ms |
-| `GET /api/leads/{id}` | 1.2 ms |
-| `GET /api/leads?duplicates=true` (checks all 100k leads) | 44 ms |
-| `GET /api/leads?search=lead4242` (substring search, full scan) | 42 ms |
-| `GET /api/dashboard/stats` (all counts, incl. duplicates over 100k) | 70 ms |
-| `GET /api/advisors/performance` | 3.0 ms |
+| `GET /api/leads` (first page, default sort) | 1.4 ms |
+| `GET /api/leads?sortBy=value&sortDirection=desc` | 1.3 ms |
+| `GET /api/leads?page=5000` (deep page) | 3.1 ms |
+| `GET /api/leads/{id}` | 0.9 ms |
+| `GET /api/leads?duplicates=true` (checks all 100k leads) | 48 ms |
+| `GET /api/leads?search=lead4242` (substring search, also on the phone, full scan) | 41 ms |
+| `GET /api/leads?search=ÇEKU` (Unicode search, 10,000 matches, full scan) | 14 ms |
+| `GET /api/dashboard/stats` (all counts, incl. duplicates over 100k) | 75 ms |
+| `GET /api/advisors/performance` | 2.7 ms |
 
 To reproduce (stop the regular API first; both use port 5080):
 
@@ -332,14 +369,15 @@ The first request after startup includes warm-up, so repeat a request a few time
 
 Indexes match the actual `WHERE` and `ORDER BY` clauses, checked with `EXPLAIN QUERY PLAN` on the 100k dataset. Before the composite index, advisor performance took 47 ms on 100k leads. With it, the query takes 2 ms.
 
-Text search uses `LIKE '%term%'`, which no B-tree index can serve, so it scans (42 ms at 100k). That is acceptable at this size. For larger data, the next step is SQLite FTS5 or a trigram index (`pg_trgm` in PostgreSQL).
+Text search uses `LIKE '%term%'` on the normalized name and email and on the phone, which no B-tree index can serve, so it scans (41 ms at 100k). That is acceptable at this size. For larger data, the next step is SQLite FTS5 or a trigram index (`pg_trgm` in PostgreSQL).
 
 ## Error handling
 
 The API returns every error as RFC 9457 ProblemDetails (`application/problem+json`), with a `traceId`:
 
 - **400, validation.** FluentValidation runs explicitly in the controllers and returns field-level errors keyed by camelCase field name. Invalid query parameters work the same way. JSON that cannot be read, such as a wrong type or an unknown enum value, is also reported by field, with a neutral message that does not leak parser internals.
-- **404.** An unknown lead returns "Lead not found." with the id in `detail`. Unknown routes also return ProblemDetails, through `UseStatusCodePages`.
+- **404.** An unknown lead returns "Lead not found." with the id in `detail`. Unknown routes, a wrong method (405) and a body that is not JSON (415) also return ProblemDetails, through `UseStatusCodePages`.
+- **409.** An update based on a stale `version` returns "The lead was changed by someone else." and changes nothing (see [Concurrent edits](#api-documentation)).
 - **500.** A global `IExceptionHandler` logs the exception and returns a generic ProblemDetails, with no exception message or stack trace. A request cancelled by the client is logged as such, not reported as a server error.
 
 ```json
@@ -363,6 +401,7 @@ The API returns every error as RFC 9457 ProblemDetails (`application/problem+jso
 - Pages show loading skeletons, empty states (with a "Reset filters" action when filters match nothing) and error states with a **Try again** button.
 - When the API is not running, the error state explains how to start it, or to use mock mode.
 - The form validates before sending. If the server still rejects a field, its message appears under that field and focus moves to the first invalid input.
+- If someone else saved the lead in the meantime (409), the form says so, keeps the user's edits on screen, and offers "Discard my changes and load the latest version".
 - Successful saves show a toast, and leaving the form with unsaved changes asks for confirmation.
 
 ## Screenshots
@@ -388,9 +427,8 @@ Also: [tablet layout](docs/screenshots/tablet-leads.png) and [Swagger UI](docs/s
 **Known limitations**
 
 - **SQLite.** It is perfect for a zero-setup review, but it allows one writer at a time. Production would use PostgreSQL or SQL Server. EF Core makes the switch a provider change and a new migration. The two storage converters would no longer be needed.
-- **Case-insensitive search is ASCII-only.** SQLite `LIKE` ignores case for ASCII letters only, so `Ë` does not match `ë`. PostgreSQL `ILIKE` or a case-insensitive collation would fix this.
-- **Offset paging.** Deep pages are still fast at 100k (3.8 ms for page 5,000). For much larger tables, keyset pagination would keep every page constant-time.
-- **Last write wins.** There is no optimistic concurrency yet. A `RowVersion` column with `If-Match`/ETag headers would detect concurrent edits.
+- **Search ignores case but not accents.** `çeku` finds `Çeku`, but `ceku` does not. Accent-insensitive search would need a second normalized column without diacritics, or a database collation that ignores them.
+- **Offset paging.** Deep pages are still fast at 100k (3.1 ms for page 5,000). For much larger tables, keyset pagination would keep every page constant-time.
 - **No status transition rules.** For example, a won lead can be moved back to new. This was optional in the brief and is left open.
 - **No authentication or authorization.** This is out of scope for the assignment.
 - **The phone minimum counts digits after normalization**, as specified. A local number gains the `383` prefix first, so `044 12` counts as 7 digits.
@@ -401,7 +439,7 @@ Also: [tablet layout](docs/screenshots/tablet-leads.png) and [Swagger UI](docs/s
 **Possible improvements**
 
 - Full-text search (FTS5 / `pg_trgm`), keyset pagination, and stored duplicate groups for multi-million-row tables.
-- Optimistic concurrency, status transition rules, and an audit history of lead changes.
+- Status transition rules and an audit history of lead changes.
 - Bulk actions and saved views in the leads list, and charts of the pipeline over time.
-- End-to-end tests in CI (the flows were checked manually in a real browser with Playwright scripts during development), plus Docker Compose for one-command startup.
+- Docker Compose for one-command startup.
 - Authentication and per-advisor permissions.

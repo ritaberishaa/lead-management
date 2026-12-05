@@ -1,5 +1,5 @@
 -- Adds 100,000 generated leads to a database that the API has already created (migrated and seeded).
--- Used to check how the queries behave at scale; see "Performance with 100,000 leads" in the README.
+-- Used to check how the queries behave at scale; see "Duplicate detection at 100,000 leads" in the README.
 --
 -- Rows use the same storage formats as the API: enums as names, dates as UTC ISO-8601 text,
 -- money as integer cents, version 1, and the normalized name/email/phone columns filled in.
