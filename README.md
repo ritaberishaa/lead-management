@@ -61,7 +61,6 @@ To try only the frontend, with no backend: `cd frontend && npm ci && npm run sta
 | Styling | Tailwind CSS v4 with a small set of design tokens (no component library), Lucide icons, Inter font |
 | Frontend tests | Vitest (Angular's unit-test builder) with jsdom |
 | End-to-end tests | Playwright (Chromium) against the real API, with axe-core accessibility scans |
-| CI | GitHub Actions: backend, frontend and end-to-end jobs on every push and pull request |
 
 ## Prerequisites
 
@@ -169,15 +168,12 @@ cd frontend && npm run e2e    # end-to-end in a real browser (Playwright)
 
 The first run needs a browser for Playwright: `npx playwright install chromium`.
 
-**CI.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request, with no secrets: the backend build and tests, the frontend tests and both builds (API mode and mock mode), and then the end-to-end suite against the real API.
-
 ## Project architecture
 
 ```
 lead-management/
 ├── .gitignore                         Shared ignore rules for backend, frontend and local files
 ├── README.md                          Setup, architecture, API reference and project decisions
-├── .github/workflows/ci.yml            GitHub Actions: backend, frontend and end-to-end jobs
 ├── backend/
 │   ├── LeadManagement.Core/            Domain: entities, business rules, DTOs, service interfaces (no EF, no ASP.NET)
 │   ├── LeadManagement.Infrastructure/  EF Core: DbContext, configurations, migrations, seed data, service implementations
