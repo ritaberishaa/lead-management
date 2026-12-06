@@ -169,15 +169,19 @@ describe('LeadsPage', () => {
     expect(advisorFilter().textContent!.trim()).toBe('Blerta Gashi');
   });
 
-  it('debounces typing in the search box into a single request', async () => {
+  it('waits through short typing pauses and searches only after the user pauses longer', async () => {
     await harness.navigateByUrl('/leads', LeadsPage);
     const input = harness.routeNativeElement!.querySelector<HTMLInputElement>('input[type="search"]')!;
 
     for (const text of ['l', 'lu', 'lua', 'luan']) {
       input.value = text;
       input.dispatchEvent(new Event('input'));
+      await render();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+
+      expect(api.requests.map((request) => request.query.search)).toEqual(['']);
     }
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await new Promise((resolve) => setTimeout(resolve, 450));
     await render();
 
     expect(api.requests.map((request) => request.query.search)).toEqual(['', 'luan']);

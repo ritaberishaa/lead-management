@@ -57,7 +57,7 @@ import { StatusBadge } from '../../../shared/ui/status-badge';
 import { formatRelativeTime } from '../../../shared/utils/format';
 import { FROM_LEADS_LIST } from '../lead-dialog-navigation';
 
-const SEARCH_DEBOUNCE_MS = 300;
+const SEARCH_DEBOUNCE_MS = 800;
 
 interface SortOption {
   /** The dropdown value, e.g. "value:desc". */
