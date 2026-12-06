@@ -168,6 +168,8 @@ cd frontend && npm run e2e    # end-to-end in a real browser (Playwright)
 
 The first run needs a browser for Playwright: `npx playwright install chromium`.
 
+Each end-to-end run also saves an HTML report in `frontend/playwright-report/`. After the tests finish, run `npm run e2e:report` from `frontend` to open the results. The report is excluded from Git.
+
 ## Project architecture
 
 ```
