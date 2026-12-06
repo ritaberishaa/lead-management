@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { rowNames } from '../support/leads';
+import { choose, leadDialog, rowNames } from '../support/leads';
 
 /**
  * Read-only checks against the five assignment leads plus twenty demo leads. This project runs before the
@@ -31,14 +31,14 @@ test('search, filters and sorting narrow and order the list, and live in the URL
   await expect(page).toHaveURL(/search=luan/);
 
   await page.getByRole('searchbox', { name: /Search leads/ }).fill('');
-  await page.getByLabel('Filter by status').selectOption({ label: 'In progress' });
-  await page.getByLabel('Sort leads').selectOption({ label: 'Lowest value' });
+  await choose(page.getByRole('combobox', { name: 'Filter by status' }), 'In progress');
+  await choose(page.getByRole('combobox', { name: 'Sort leads' }), 'Lowest value');
   await expect(rowNames(page)).toHaveText(['Petrit Halili', 'Fisnik Shala', 'Arta Morina', 'Nora Kelmendi', 'Era Morina', 'Luan G.', 'Alban Berisha']);
   await expect(page).toHaveURL(/status=in_progress/);
   await expect(page).toHaveURL(/sortBy=value&sortDirection=asc/);
 
   await page.getByRole('button', { name: 'Overdue' }).click();
-  await page.getByLabel('Filter by advisor').selectOption({ label: 'Unassigned' });
+  await choose(page.getByRole('combobox', { name: 'Filter by advisor' }), 'Unassigned');
   await expect(rowNames(page)).toHaveText(['Arta Morina']);
 
   await page.getByRole('button', { name: 'Reset' }).click();
@@ -55,12 +55,13 @@ test('lead details show the computed fields and both warning badges', async ({ p
   await page.goto('/leads?search=luan');
   await rowNames(page).filter({ hasText: 'Luan G.' }).click();
 
-  await expect(page).toHaveURL(/\/leads\/2$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Luan G.' })).toBeVisible();
-  await expect(page.getByText('Possible duplicate').first()).toBeVisible();
-  await expect(page.getByText('Follow-up overdue').first()).toBeVisible();
-  await expect(page.getByLabel('Full name')).toHaveValue('Luan G.');
-  await expect(page.getByLabel('Status')).toHaveValue(/in_progress/);
+  await expect(page).toHaveURL(/\/leads\/2\?search=luan$/); // the list keeps its search behind the dialog
+  const dialog = page.getByRole('dialog', { name: 'Luan G.' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('Possible duplicate')).toBeVisible();
+  await expect(dialog.getByText('Follow-up overdue')).toBeVisible();
+  await expect(dialog.getByLabel('Full name')).toHaveValue('Luan G.');
+  await expect(dialog.getByRole('combobox', { name: 'Status' })).toHaveText('In progress');
 });
 
 test('a deep link with filters survives a reload and the back and forward buttons', async ({ page }) => {
@@ -72,15 +73,21 @@ test('a deep link with filters survives a reload and the back and forward button
   await expect(rowNames(page)).toHaveText(['Luan G.']);
 
   await rowNames(page).first().click();
-  await expect(page).toHaveURL(/\/leads\/2$/);
+  await expect(page).toHaveURL(/\/leads\/2\?/);
 
   await page.goBack();
   await expect(page).toHaveURL(url);
-  await expect(page.getByLabel('Filter by status')).toHaveValue('in_progress');
+  await expect(leadDialog(page)).toBeHidden();
+  await expect(page.getByRole('combobox', { name: 'Filter by status' })).toHaveText('In progress');
   await expect(rowNames(page)).toHaveText(['Luan G.']);
 
   await page.goForward();
-  await expect(page.getByRole('heading', { level: 1, name: 'Luan G.' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Luan G.' })).toBeVisible();
+
+  // A reload keeps both the open lead and the filtered list behind it.
+  await page.reload();
+  await expect(page.getByRole('dialog', { name: 'Luan G.' })).toBeVisible();
+  await expect(rowNames(page)).toHaveText(['Luan G.']);
 });
 
 test('a page number far past the end shows the last page instead of an error', async ({ page }) => {

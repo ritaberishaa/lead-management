@@ -4,18 +4,41 @@ Thumbs.db
 .idea/
 .vs/
 *.swp
-.vscode/*
-!.vscode/extensions.json
+*.user
+*.suo
+.history/
+**/.vscode/*
+!**/.vscode/extensions.json
+
+# .NET build and test output
+bin/
+obj/
+TestResults/
+
+# Angular / Node build and test output
+node_modules/
+/frontend/.angular/
+/frontend/dist/
+/frontend/tmp/
+/frontend/out-tsc/
+/frontend/coverage/
+/frontend/playwright-report/
+/frontend/test-results/
+/frontend/blob-report/
+__screenshots__/
+*.log
 
 # Local databases
 *.db
 *.db-shm
 *.db-wal
+*.db-journal
 
 # Environment / secrets
 .env
 .env.*
 *.pfx
+appsettings.*.local.json
 
 # Original assignment documents (recruitment material, kept locally only)
 /Angular candidate technical assignment.pdf

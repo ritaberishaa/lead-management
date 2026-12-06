@@ -7,8 +7,10 @@ import {
   provideRouter,
   withComponentInputBinding,
   withInMemoryScrolling,
+  withRouterConfig,
 } from '@angular/router';
 import { routes } from './app.routes';
+import { provideScrollBehavior } from './core/navigation/scroll-behavior';
 import { provideLeadManagementApi } from './core/data/provide-lead-management-api';
 
 /** Browser tab titles like "Leads · Leadline". */
@@ -30,8 +32,12 @@ export const appConfig: ApplicationConfig = {
     provideRouter(
       routes,
       withComponentInputBinding(), // route params arrive as component inputs (e.g. id)
-      withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }),
+      withInMemoryScrolling({ scrollPositionRestoration: 'disabled' }), // see provideScrollBehavior
+      // When "unsaved changes" stops a back/forward navigation, step the browser history back to
+      // where it was (the default only rewrites the URL, leaving history out of step).
+      withRouterConfig({ canceledNavigationResolution: 'computed' }),
     ),
+    provideScrollBehavior(),
     provideHttpClient(withFetch()),
     provideLeadManagementApi(),
     { provide: TitleStrategy, useClass: AppTitleStrategy },

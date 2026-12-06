@@ -6,16 +6,9 @@ import { BehaviorSubject, forkJoin, switchMap } from 'rxjs';
 import { Info, LucideAngularModule } from 'lucide-angular';
 import { LeadManagementApi } from '../../core/data/lead-management-api';
 import { LOADING, toLoadState } from '../../core/data/load-state';
-import { AdvisorPerformance } from '../../core/models/advisor.model';
-import { DashboardStats } from '../../core/models/dashboard.model';
 import { ErrorState } from '../../shared/ui/error-state';
 import { PageHeader } from '../../shared/ui/page-header';
 import { AdvisorPerformanceTable } from './advisor-performance-table';
-
-interface AdvisorsData {
-  readonly performance: AdvisorPerformance[];
-  readonly stats: DashboardStats;
-}
 
 @Component({
   selector: 'app-advisors-page',
@@ -28,38 +21,38 @@ interface AdvisorsData {
     @if (s.status === 'error') {
       <div class="card"><app-error-state [error]="s.error" context="advisor performance" (retry)="reload$.next()" /></div>
     } @else {
-      <section class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-200/70 shadow-card sm:grid-cols-4" aria-label="Team totals">
+      <section class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-stone-200 bg-stone-200 sm:grid-cols-4" aria-label="Team totals">
         @for (total of totals(); track total.label) {
-          <div class="bg-white p-4">
-            <p class="text-[12px] font-medium text-zinc-500">{{ total.label }}</p>
+          <div class="bg-white px-4 py-3">
+            <p class="text-[12px] text-stone-500">{{ total.label }}</p>
             @if (s.status === 'loading') {
-              <div class="skeleton mt-2.5 h-6 w-16"></div>
+              <div class="skeleton mt-1.5 h-6 w-16"></div>
             } @else {
-              <p class="tabular mt-2 text-xl font-semibold tracking-tight text-zinc-900">{{ total.value }}</p>
+              <p class="tabular mt-0.5 text-[22px] leading-tight font-semibold text-stone-900">{{ total.value }}</p>
             }
           </div>
         }
       </section>
 
-      <section class="card mt-4" aria-labelledby="performance-title">
+      <section class="card mt-3" aria-labelledby="performance-title">
         <div class="card-header">
           <h2 id="performance-title" class="card-title">Performance</h2>
-          <span class="text-[12px] text-zinc-500">Select an advisor to see their leads</span>
+          <span class="hidden text-[12px] text-stone-500 sm:inline">Select an advisor to see their leads</span>
         </div>
         @if (s.status === 'loaded') {
           <app-advisor-performance-table [rows]="s.data.performance" />
         } @else {
-          <div class="space-y-3 p-4">
+          <div class="space-y-2.5 px-4 py-3">
             @for (row of [1, 2, 3]; track row) {
-              <div class="skeleton h-8 w-full"></div>
+              <div class="skeleton h-5 w-full"></div>
             }
           </div>
         }
       </section>
 
       @if (s.status === 'loaded') {
-        <p class="mt-4 flex items-start gap-2 text-[12.5px] leading-relaxed text-zinc-500">
-          <lucide-icon [img]="infoIcon" [size]="14" class="mt-0.5 text-zinc-400" />
+        <p class="mt-3 flex items-start gap-2 text-[12.5px] leading-relaxed text-stone-500">
+          <lucide-icon [img]="infoIcon" [size]="14" class="mt-0.5 text-stone-400" />
           <span>
             Unassigned leads are not attributed to any advisor, so they are excluded from these figures
             ({{ s.data.stats.unassignedLeads }} right now<!---->@if (s.data.stats.unassignedLeads > 0) {: <a routerLink="/leads" [queryParams]="{ unassigned: true }" class="link">assign them</a>}).
@@ -84,7 +77,7 @@ export class AdvisorsPage {
     { initialValue: LOADING },
   );
 
-  protected readonly totals = computed(() => {
+  protected readonly totals = computed<{ label: string; value: string }[]>(() => {
     const state = this.state();
     const rows = state.status === 'loaded' ? state.data.performance : [];
     const assigned = rows.reduce((sum, row) => sum + row.totalLeads, 0);

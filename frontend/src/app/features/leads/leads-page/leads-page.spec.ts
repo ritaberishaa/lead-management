@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Observable, Subject } from 'rxjs';
 import { ApiError } from '../../../core/data/api-error';
 import { CLOCK } from '../../../core/data/clock';
+import { LeadChanges } from '../../../core/data/lead-changes';
 import { LeadManagementApi } from '../../../core/data/lead-management-api';
 import { Advisor } from '../../../core/models/advisor.model';
 import { LeadQuery, LeadView, PagedResult } from '../../../core/models/lead.model';
@@ -76,6 +77,7 @@ describe('LeadsPage', () => {
   const rowNames = () =>
     [...harness.routeNativeElement!.querySelectorAll('tbody tr td:first-child a')].map((link) => link.textContent!.trim());
   const pageText = () => harness.routeNativeElement!.textContent!.replace(/\s+/g, ' ');
+  const advisorFilter = () => harness.routeNativeElement!.querySelector('[role="combobox"][aria-label="Filter by advisor"]')!;
 
   it('loads the leads described by the URL', async () => {
     await harness.navigateByUrl('/leads?status=won&sortBy=value&sortDirection=asc&pageSize=50', LeadsPage);
@@ -96,6 +98,20 @@ describe('LeadsPage', () => {
 
     expect(rowNames()).toEqual(['Elira Berisha']);
     expect(api.requests[0].response.observed).toBe(false); // the old request was cancelled
+  });
+
+  it('reloads the same page of results when the lead dialog saves a lead', async () => {
+    await harness.navigateByUrl('/leads?status=new', LeadsPage);
+    api.respond(0, [lead(1, 'Luan Gashi')]);
+    await render();
+
+    TestBed.inject(LeadChanges).notifySaved({ ...lead(1, 'Luan G.'), version: 2 });
+    expect(api.requests).toHaveLength(2);
+    expect(api.requests[1].query).toEqual(api.requests[0].query);
+    api.respond(1, [lead(1, 'Luan G.')]);
+    await render();
+
+    expect(rowNames()).toEqual(['Luan G.']);
   });
 
   it('shows an error with a retry button, and retries the same query', async () => {
@@ -131,8 +147,7 @@ describe('LeadsPage', () => {
     ]);
     await render();
 
-    const select = harness.routeNativeElement!.querySelector<HTMLSelectElement>('select[aria-label="Filter by advisor"]')!;
-    expect(select.value).toBe('2');
+    expect(advisorFilter().textContent!.trim()).toBe('Blerta Gashi');
   });
 
   it('says when the advisor list cannot be loaded, keeps the URL advisor selectable, and retries', async () => {
@@ -140,8 +155,7 @@ describe('LeadsPage', () => {
     api.advisors.error(new ApiError(0, 'Cannot reach the server'));
     await render();
 
-    const select = harness.routeNativeElement!.querySelector<HTMLSelectElement>('select[aria-label="Filter by advisor"]')!;
-    expect(select.value).toBe('2'); // the active filter is still visible as "Advisor 2"
+    expect(advisorFilter().textContent!.trim()).toBe('Advisor 2'); // the active filter is still visible
     expect(pageText()).toContain('The advisor list could not be loaded');
 
     api.advisors = new Subject<Advisor[]>();
@@ -152,7 +166,7 @@ describe('LeadsPage', () => {
 
     expect(api.advisorRequests).toBe(2);
     expect(pageText()).not.toContain('The advisor list could not be loaded');
-    expect(select.selectedOptions[0].textContent!.trim()).toBe('Blerta Gashi');
+    expect(advisorFilter().textContent!.trim()).toBe('Blerta Gashi');
   });
 
   it('debounces typing in the search box into a single request', async () => {

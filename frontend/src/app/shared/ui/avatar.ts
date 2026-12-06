@@ -6,8 +6,7 @@ import { initials } from '../utils/format';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <span
-      class="inline-flex shrink-0 items-center justify-center rounded-full bg-zinc-100 font-semibold text-zinc-600 ring-1 ring-zinc-200/70"
-      [class]="size() === 'sm' ? 'size-6 text-[10px]' : 'size-8 text-[11.5px]'"
+      class="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-stone-100 text-[10px] font-semibold text-stone-600"
       aria-hidden="true"
       >{{ letters() }}</span
     >
@@ -15,7 +14,6 @@ import { initials } from '../utils/format';
 })
 export class Avatar {
   readonly name = input.required<string>();
-  readonly size = input<'sm' | 'md'>('sm');
 
   protected readonly letters = computed(() => initials(this.name()));
 }

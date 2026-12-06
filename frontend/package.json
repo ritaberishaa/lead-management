@@ -6,7 +6,7 @@
     "start": "ng serve",
     "start:mock": "ng serve --configuration mock",
     "build": "ng build",
-    "build:mock": "ng build --configuration mock-production",
+    "build:mock": "ng build --configuration production,mock",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
     "test:watch": "ng test",

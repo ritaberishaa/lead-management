@@ -5,7 +5,7 @@ A full-stack application for managing sales leads: an **ASP.NET Core (.NET 10) R
 It covers two assignments:
 
 - **Lead Management API** (.NET backend): all seven endpoints, the business rules in testable code, filtering, sorting and paging in SQL, ProblemDetails errors, OpenAPI, migrations and seed data.
-- **Lead Management Dashboard** (Angular): dashboard, leads list, details/edit page and advisor performance, with a service layer that works against the real API **or** against in-browser mock data (no backend needed).
+- **Lead Management Dashboard** (Angular): dashboard, leads list, a lead dialog for viewing, editing and creating leads, and advisor performance, with a service layer that works against the real API **or** against in-browser mock data (no backend needed).
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -136,16 +136,16 @@ The app talks to data through one abstract service, `LeadManagementApi`. Two imp
 | API mode (default) | `npm start` | `HttpLeadManagementApi`: calls the .NET API through the proxy |
 | Mock mode | `npm run start:mock` | `MockLeadManagementApi`: the assignment dataset in memory, no backend needed |
 
-The mode is chosen at build time: the `mock` configurations in `angular.json` replace `environment.ts` with `environment.mock.ts`, and `provideLeadManagementApi()` registers the matching implementation. Components never know which one they use. The sidebar shows the active mode ("Live API" or "Mock data").
+The mode is chosen at build time: the `mock` configuration in `angular.json` replaces `environment.ts` with `environment.mock.ts`, and `provideLeadManagementApi()` registers the matching implementation. It is combined with `development` for `npm run start:mock` and with `production` for `npm run build:mock`, sharing the same build settings and production budgets as API mode. Components never know which one they use. In mock mode the top bar shows a "Mock data" badge.
 
 Mock mode applies the same business rules (duplicates, priority, overdue, conversion, advisor performance) and the same validation, search, filtering, sorting and paging as the API, including the 400, 404 and 409 errors with the backend's messages, with a 250 ms delay so loading states are visible. Changes are kept in memory, so reloading the page restores the dataset.
 
 ## Running the tests
 
 ```bash
-cd backend && dotnet test     # 252 tests: unit + integration (xUnit)
-cd frontend && npm test       # 161 tests: unit + component (Vitest)
-cd frontend && npm run e2e    # 35 tests: end-to-end in a real browser (Playwright)
+cd backend && dotnet test     # unit + integration (xUnit)
+cd frontend && npm test       # unit + component (Vitest)
+cd frontend && npm run e2e    # end-to-end in a real browser (Playwright)
 ```
 
 **Backend.** Unit tests cover email, phone and name normalization, the duplicate rule (empty values never match), the overdue rule with a `FakeTimeProvider` (including a check that the in-memory rule and the SQL expression agree), priority boundaries, conversion rate rounding, `totalPages`, the entity keeping its normalized columns in sync, and the request validator. Integration tests start the real API with `WebApplicationFactory` on an in-memory SQLite database (running the real migrations) with the clock fixed at 4 December 2026. They check:
@@ -159,7 +159,7 @@ cd frontend && npm run e2e    # 35 tests: end-to-end in a real browser (Playwrig
 - The database: CHECK constraints reject invalid rows written around the API, and a database created with the first migration is upgraded without losing leads.
 - Error handling: an unhandled exception returns a 500 ProblemDetails without exception details, also in Development. Unknown routes (404), a wrong method (405), a body that is not JSON (415) and an unreadable body (400) all return ProblemDetails too.
 
-**Frontend.** Tests cover the business rules against the same expected results, mock-data parity with the API (validation, search and version conflicts), URL ↔ query mapping, ProblemDetails parsing, form validators and mapping, and formatting helpers, including follow-up dates across a daylight-saving change. Component tests on the leads page prove that a slow, older response can never overwrite newer results, that retry works, and that typing in search sends a single debounced request. Component tests on the lead details page cover the 409 conflict message, a save that finishes after the user has left the page, and a failed advisor list.
+**Frontend.** Tests cover the business rules against the same expected results, mock-data parity with the API (validation, search and version conflicts), URL ↔ query mapping, ProblemDetails parsing, form validators and mapping, and formatting helpers, including follow-up dates across a daylight-saving change. Component tests on the leads page prove that a slow, older response can never overwrite newer results, that retry works, and that typing in search sends a single debounced request. Component tests on the lead dialog cover the 409 conflict message, closing after a save (back to the list with its filters, keeping the toast), a create that finishes after the user has left, and a failed advisor list. The dropdown component has its own tests: mouse and keyboard choice, disabled options, and Escape closing only its list.
 
 **End-to-end.** `npm run e2e` starts everything it needs: the API on port 5180 with a new SQLite database seeded with the five assignment leads and twenty demo leads, the app in API mode on port 4280, and the app in mock mode on port 4281. The normal development ports are not used, so a running setup is not affected. The tests check:
 - The untouched seed data: dashboard, search, filters, sorting, details, deep links, and back/forward navigation.
@@ -175,6 +175,8 @@ The first run needs a browser for Playwright: `npx playwright install chromium`.
 
 ```
 lead-management/
+├── .gitignore                         Shared ignore rules for backend, frontend and local files
+├── README.md                          Setup, architecture, API reference and project decisions
 ├── .github/workflows/ci.yml            GitHub Actions: backend, frontend and end-to-end jobs
 ├── backend/
 │   ├── LeadManagement.Core/            Domain: entities, business rules, DTOs, service interfaces (no EF, no ASP.NET)
@@ -185,15 +187,17 @@ lead-management/
 ├── frontend/src/app/
 │   ├── core/          models, business rules, data access (API + mock), notifications
 │   ├── shared/        presentational UI components and formatting helpers
-│   ├── layout/        app shell: sidebar, mobile top bar and tab bar
-│   └── features/      dashboard, leads (list + details/edit), advisors
+│   ├── layout/        app shell: top bar with the main navigation
+│   └── features/      dashboard, leads (list + lead dialog), advisors
 ├── frontend/e2e/      Playwright end-to-end tests: seed data, journeys, accessibility, mock mode
 └── docs/screenshots/
 ```
 
 **Backend layering.** `Api → Infrastructure → Core`. Controllers handle HTTP only: binding, validation, status codes. Services in Infrastructure build the EF Core queries. Core holds the rules as plain static functions (`ContactNormalizer`, `FollowUpRules`, `LeadPriorityCalculator`, `ConversionRate`) that unit tests call directly, with no web server or database. EF entities never leave the service layer: endpoints return response DTOs (`LeadResponse`, `PagedResponse<T>`, …) and accept a request DTO (`SaveLeadRequest`).
 
-**Frontend structure.** Feature folders with lazy-loaded routes. Components read data through the `LeadManagementApi` service. Page state lives in Signals, requests are RxJS streams, and the leads list keeps its search, filters, sorting and page in the URL.
+**Frontend structure.** Feature folders with lazy-loaded routes. Standalone components use `OnPush` change detection, strict TypeScript and Angular's modern control flow (`@if`, `@for`, `@switch`). Components read data through the `LeadManagementApi` service. Page state lives in Signals, requests are RxJS streams, and the leads list keeps its search, filters, sorting and page in the URL.
+
+The repository uses one root `.gitignore` and this README for both applications. Runtime settings stay with the application they configure; TypeScript keeps separate configurations for the app, unit tests and end-to-end tests.
 
 ## Technical decisions
 
@@ -211,7 +215,8 @@ The main decisions and the reasons for them:
 - **Dates must carry a UTC offset.** A date without one would be read in the server's time zone, so the stored moment would depend on where the server runs.
 - **Search on normalized names.** SQLite's `LIKE` ignores case only for A-Z. Names are also stored in a `NormalizedFullName` column (Unicode lowercase), and the search term is normalized the same way, so `ËLIRA` finds `Ëlira` and `ÇEKU` finds `Çeku`. It is still one SQL query, with no rows loaded into memory.
 - **Frontend state without a store library.** Signals hold UI state, RxJS handles async work (debounce, `switchMap` cancellation), and the URL is the source of truth for list filters. NgRx would be overkill here.
-- **Tailwind CSS instead of SCSS.** The brief suggested SCSS, but Tailwind v4 does not support Sass preprocessing. The project uses plain CSS with Tailwind utilities, plus a few component classes in `styles.css`, for a consistent custom design system without a UI library.
+- **Own dropdown instead of the native `<select>`.** Inside the lead dialog, Safari's native select did not open reliably. The app uses one small `app-select` component for every filter and form field: an ARIA select-only combobox whose list opens in the browser's top layer, so the dialog never clips it. It works with Reactive Forms and the keyboard, and the unit, end-to-end and axe tests cover it.
+- **Tailwind CSS for the custom UI.** The assignment allows a custom UI. The project uses plain CSS with Tailwind utilities, plus a few shared component classes in `styles.css`.
 
 ## API documentation
 
@@ -427,18 +432,18 @@ The API returns every error as RFC 9457 ProblemDetails (`application/problem+jso
 - When the API is not running, the error state explains how to start it, or to use mock mode.
 - The form validates before sending. If the server still rejects a field, its message appears under that field and focus moves to the first invalid input.
 - If someone else saved the lead in the meantime (409), the form says so, keeps the user's edits on screen, and offers "Discard my changes and load the latest version".
-- Successful saves show a toast, and leaving the form with unsaved changes asks for confirmation.
+- A successful save closes the dialog and shows a toast. Closing or leaving with unsaved changes asks for confirmation in the app's own dialog.
 
 ## Screenshots
 
-All screenshots are of the running application in API mode, with the seed data.
+All screenshots are of the running application in API mode, with the default seed data (25 leads).
 
 | Leads list | Overdue filter, sorted by follow-up |
 | --- | --- |
 | ![Leads list](docs/screenshots/leads.png) | ![Filtered leads](docs/screenshots/leads-filtered.png) |
 | **Lead details: flags and priority explained** | **Validation, as in the backend** |
 | ![Lead details](docs/screenshots/lead-details.png) | ![Validation errors](docs/screenshots/new-lead-validation.png) |
-| **Saved, with success message** | **Advisor performance** |
+| **Saved: the dialog closes, the list shows the change** | **Advisor performance** |
 | ![Lead saved](docs/screenshots/lead-saved.png) | ![Advisors](docs/screenshots/advisors.png) |
 
 | Mobile dashboard | Mobile leads | Mobile filters | Mobile lead details |

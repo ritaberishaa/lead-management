@@ -8,6 +8,7 @@ import { CLOCK } from '../../../core/data/clock';
 import { LeadManagementApi } from '../../../core/data/lead-management-api';
 import { Advisor } from '../../../core/models/advisor.model';
 import { LeadInput, LeadView } from '../../../core/models/lead.model';
+import { ConfirmService } from '../../../core/notifications/confirm.service';
 import { ToastService } from '../../../core/notifications/toast.service';
 import { LeadDetailPage } from './lead-detail-page';
 import { unsavedChangesGuard } from './unsaved-changes.guard';
@@ -75,7 +76,7 @@ describe('LeadDetailPage', () => {
       providers: [
         provideRouter(
           [
-            { path: 'leads/new', component: LeadDetailPage, canDeactivate: [unsavedChangesGuard] },
+            { path: 'leads', component: OtherPage },
             { path: 'leads/:id', component: LeadDetailPage, canDeactivate: [unsavedChangesGuard] },
             { path: 'other', component: OtherPage },
           ],
@@ -99,56 +100,148 @@ describe('LeadDetailPage', () => {
     input.value = value;
     input.dispatchEvent(new Event('input'));
   };
+  /** The options of a dropdown (app-select), found through the list its button controls. */
+  const options = (id: string) => {
+    const list = document.getElementById(page().querySelector(`#${id}`)!.getAttribute('aria-controls')!)!;
+    return [...list.querySelectorAll<HTMLElement>('[role="option"]')];
+  };
+  const option = (id: string, label: string) => options(id).find((element) => element.textContent!.trim() === label)!;
   const select = (id: string, label: string) => {
-    const element = page().querySelector<HTMLSelectElement>(`#${id}`)!;
-    element.selectedIndex = [...element.options].findIndex((option) => option.textContent!.trim() === label);
-    element.dispatchEvent(new Event('change'));
+    page().querySelector<HTMLButtonElement>(`#${id}`)!.click(); // opens the list
+    option(id, label).click();
   };
   const submit = async () => {
     page().querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     await render();
   };
   const button = (text: string) => [...page().querySelectorAll('button')].find((element) => element.textContent!.includes(text))!;
+  const fullName = () => page().querySelector<HTMLInputElement>('#fullName')!.value;
+  const openLeadWithAnEdit = async () => {
+    await harness.navigateByUrl('/leads/4?status=lost', LeadDetailPage);
+    api.leadRequests[0].next(mentor());
+    await render();
+    type('fullName', 'Mentor S.');
+  };
+  const conflict = () => new ApiError(409, 'The lead was changed by someone else.', 'Lead 4 was saved after you loaded it.');
 
   it.each(['won', 'lost'] as const)('prevents %s from returning to New until a reopen has been saved', async (status) => {
     await harness.navigateByUrl('/leads/4', LeadDetailPage);
     api.leadRequests[0].next(mentor({ status }));
     await render();
-    const newOption = () => [...page().querySelector<HTMLSelectElement>('#status')!.options]
-      .find((option) => option.textContent!.trim() === 'New')!;
+    const newOption = () => option('status', 'New');
 
-    expect(newOption().disabled).toBe(true);
+    expect(newOption().getAttribute('aria-disabled')).toBe('true');
     expect(pageText()).toContain('Closed leads can reopen as In progress');
     select('status', 'In progress');
     await render();
-    expect(newOption().disabled).toBe(true); // the stored lead is still closed
+    expect(newOption().getAttribute('aria-disabled')).toBe('true'); // the stored lead is still closed
     await submit();
     expect(api.saves[0].input.status).toBe('in_progress');
     api.saves[0].response.next(mentor({ status: 'in_progress', version: 2 }));
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/leads')); // saved: the dialog closed
+
+    // Opened again, the reopened lead can move to New.
+    await harness.navigateByUrl('/leads/4', LeadDetailPage);
+    api.leadRequests[1].next(mentor({ status: 'in_progress', version: 2 }));
     await render();
-    expect(newOption().disabled).toBe(false);
+    expect(newOption().getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('sends the version it loaded, and shows a 409 conflict with a way to load the latest version', async () => {
-    await harness.navigateByUrl('/leads/4', LeadDetailPage);
-    api.leadRequests[0].next(mentor());
-    await render();
-
-    type('fullName', 'Mentor S.');
+  it('sends the version it loaded, and on a 409 offers the latest version in a modal', async () => {
+    await openLeadWithAnEdit();
     await submit();
     expect(api.saves[0].version).toBe(1);
 
-    api.saves[0].response.error(new ApiError(409, 'The lead was changed by someone else.', 'Lead 4 was saved after you loaded it.'));
+    api.saves[0].response.error(conflict());
     await render();
     expect(pageText()).toContain('The lead was changed by someone else.');
+    const confirm = TestBed.inject(ConfirmService);
+    expect(confirm.request()?.confirmLabel).toBe('Load latest version');
+
+    confirm.answer(true);
+    await render();
+    api.leadRequests[1].next(mentor({ fullName: 'Changed elsewhere', version: 2 }));
+    await render();
+
+    expect(fullName()).toBe('Changed elsewhere');
+    expect(pageText()).not.toContain('The lead was changed by someone else.');
+  });
+
+  it('keeps the edits when the user declines the latest version, and the alert can still load it later', async () => {
+    await openLeadWithAnEdit();
+    await submit();
+    api.saves[0].response.error(conflict());
+    await render();
+
+    TestBed.inject(ConfirmService).answer(false);
+    await render();
+    expect(fullName()).toBe('Mentor S.');
+    expect(api.leadRequests).toHaveLength(1);
 
     button('load the latest version').click();
     await render();
     api.leadRequests[1].next(mentor({ fullName: 'Changed elsewhere', version: 2 }));
     await render();
+    expect(fullName()).toBe('Changed elsewhere');
+  });
 
-    expect(page().querySelector<HTMLInputElement>('#fullName')!.value).toBe('Changed elsewhere');
-    expect(pageText()).not.toContain('The lead was changed by someone else.');
+  it('asks in the app’s own dialog before leaving with unsaved changes', async () => {
+    await openLeadWithAnEdit();
+    const confirm = TestBed.inject(ConfirmService);
+    const router = TestBed.inject(Router);
+
+    const stay = router.navigateByUrl('/other');
+    await vi.waitFor(() => expect(confirm.request()?.title).toBe('Discard unsaved changes?'));
+    confirm.answer(false);
+    expect(await stay).toBe(false);
+    expect(router.url).toBe('/leads/4?status=lost');
+    expect(fullName()).toBe('Mentor S.');
+
+    const leave = router.navigateByUrl('/other');
+    await vi.waitFor(() => expect(confirm.request()).not.toBeNull());
+    confirm.answer(true);
+    expect(await leave).toBe(true);
+    expect(router.url).toBe('/other');
+  });
+
+  it('closes to the list with its filters, asking only once about unsaved changes', async () => {
+    await openLeadWithAnEdit();
+    const confirm = TestBed.inject(ConfirmService);
+    const router = TestBed.inject(Router);
+
+    page().querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    await vi.waitFor(() => expect(confirm.request()?.confirmLabel).toBe('Discard changes'));
+    confirm.answer(true);
+
+    await vi.waitFor(() => expect(router.url).toBe('/leads?status=lost'));
+    expect(confirm.request()).toBeNull(); // the route guard did not ask a second time
+  });
+
+  it('closes the dialog after saving changes, back to the list with its filters, and keeps the toast', async () => {
+    await openLeadWithAnEdit();
+    await submit();
+    api.saves[0].response.next(mentor({ fullName: 'Mentor S.', version: 2 }));
+    api.saves[0].response.complete();
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/leads?status=lost'));
+    expect(TestBed.inject(ConfirmService).request()).toBeNull(); // nothing unsaved, so no question
+    expect(TestBed.inject(ToastService).toasts().map((toast) => toast.title)).toEqual(['Lead saved']);
+  });
+
+  it('closes the dialog after creating a lead, and keeps the toast', async () => {
+    await harness.navigateByUrl('/leads/new', LeadDetailPage);
+    await render();
+    type('fullName', 'Drita Hoxha');
+    type('email', 'drita@email.com');
+    type('phone', '049 111 222');
+    select('source', 'Website');
+    type('value', '100');
+    await submit();
+
+    api.saves[0].response.next(mentor({ id: 6, fullName: 'Drita Hoxha', status: 'new' }));
+    api.saves[0].response.complete();
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/leads'));
+    expect(TestBed.inject(ToastService).toasts().map((toast) => toast.title)).toEqual(['Lead created']);
   });
 
   it('does not redirect or touch the form when a create finishes after the user has left', async () => {
@@ -180,8 +273,7 @@ describe('LeadDetailPage', () => {
     failing.error(new ApiError(0, 'Cannot reach the server'));
     await render();
 
-    const advisor = page().querySelector<HTMLSelectElement>('#advisorId')!;
-    expect(advisor.selectedOptions[0].textContent!.trim()).toBe('Dardan Berisha'); // not "Unassigned"
+    expect(page().querySelector('#advisorId')!.textContent!.trim()).toBe('Dardan Berisha'); // not "Unassigned"
     expect(pageText()).toContain('The advisor list could not be loaded.');
 
     api.advisors = of([{ id: 3, fullName: 'Dardan Berisha' }]);

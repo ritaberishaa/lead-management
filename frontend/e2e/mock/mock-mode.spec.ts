@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { kpiValue, rowNames, uniquePhone, uniqueToken } from '../support/leads';
+import { choose, kpiValue, leadDialog, rowNames, uniquePhone, uniqueToken } from '../support/leads';
 
 /**
  * The app built with the mock configuration: no backend at all. Data lives in the browser tab,
@@ -26,18 +26,24 @@ test('creates and edits leads in memory; a reload restores the dataset', async (
   const token = uniqueToken();
   await page.goto('/dashboard');
   await page.getByRole('link', { name: 'New lead' }).click();
-  await page.getByLabel('Full name').fill(`Mock ${token}`);
-  await page.getByLabel('Email').fill('arta@email.com'); // same email as lead 5
-  await page.getByLabel('Phone').fill(uniquePhone());
-  await page.getByLabel('Source').selectOption({ label: 'Facebook' });
-  await page.getByLabel('Lead value').fill('1200');
-  await page.getByRole('button', { name: 'Create lead' }).click();
+  const dialog = leadDialog(page);
+  await dialog.getByLabel('Full name').fill(`Mock ${token}`);
+  await dialog.getByLabel('Email').fill('arta@email.com'); // same email as lead 5
+  await dialog.getByLabel('Phone').fill(uniquePhone());
+  await choose(dialog.getByRole('combobox', { name: 'Source' }), 'Facebook');
+  await dialog.getByLabel('Lead value').fill('1200');
+  await dialog.getByRole('button', { name: 'Create lead' }).click();
   await expect(page.getByRole('status')).toContainText('Lead created');
-  await expect(page.getByText('Possible duplicate').first()).toBeVisible();
+  await expect(dialog).toBeHidden(); // saved: the dialog closed
+  const row = page.locator('tbody tr').filter({ hasText: `Mock ${token}` });
+  await expect(row).toContainText('Possible duplicate');
 
-  await page.getByLabel('Full name').fill(`Mock ${token} edited`);
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await rowNames(page).filter({ hasText: `Mock ${token}` }).click();
+  await dialog.getByLabel('Full name').fill(`Mock ${token} edited`);
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('status')).toContainText('Lead saved');
+  await expect(dialog).toBeHidden();
+  await expect(rowNames(page).filter({ hasText: `Mock ${token} edited` })).toHaveCount(1);
 
   // In-app navigation keeps the in-memory data.
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Overview' }).click();

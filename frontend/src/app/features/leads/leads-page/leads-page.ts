@@ -1,7 +1,7 @@
 import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
 import {
   Subject,
   catchError,
@@ -9,20 +9,17 @@ import {
   debounceTime,
   distinctUntilChanged,
   map,
+  merge,
   of,
   startWith,
   switchMap,
   tap,
 } from 'rxjs';
 import {
-  AlarmClock,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  ChevronRight,
-  Copy,
   LucideAngularModule,
-  Plus,
   RotateCcw,
   Search,
   SearchX,
@@ -31,6 +28,8 @@ import {
 } from 'lucide-angular';
 import { ApiError } from '../../../core/data/api-error';
 import { CLOCK } from '../../../core/data/clock';
+import { LeadChanges } from '../../../core/data/lead-changes';
+import { AdvisorDirectory } from '../../../core/data/advisor-directory';
 import { LeadManagementApi } from '../../../core/data/lead-management-api';
 import { LOADING, toLoadState } from '../../../core/data/load-state';
 import { Advisor } from '../../../core/models/advisor.model';
@@ -47,20 +46,21 @@ import {
   PagedResult,
   SortDirection,
 } from '../../../core/models/lead.model';
-import { Avatar } from '../../../shared/ui/avatar';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { ErrorState } from '../../../shared/ui/error-state';
 import { FlagBadge } from '../../../shared/ui/flag-badge';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { Pagination } from '../../../shared/ui/pagination';
 import { PriorityIndicator } from '../../../shared/ui/priority-indicator';
+import { Select, SelectOption } from '../../../shared/ui/select';
 import { StatusBadge } from '../../../shared/ui/status-badge';
 import { formatRelativeTime } from '../../../shared/utils/format';
+import { FROM_LEADS_LIST } from '../lead-dialog-navigation';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
 interface SortOption {
-  /** The <option> value, e.g. "value:desc". */
+  /** The dropdown value, e.g. "value:desc". */
   readonly value: `${LeadSortField}:${SortDirection}`;
   readonly sortBy: LeadSortField;
   readonly sortDirection: SortDirection;
@@ -74,7 +74,6 @@ function sortOption(sortBy: LeadSortField, sortDirection: SortDirection, label: 
 @Component({
   selector: 'app-leads-page',
   imports: [
-    Avatar,
     CurrencyPipe,
     DatePipe,
     EmptyState,
@@ -86,6 +85,8 @@ function sortOption(sortBy: LeadSortField, sortDirection: SortDirection, label: 
     Pagination,
     PriorityIndicator,
     RouterLink,
+    RouterOutlet,
+    Select,
     StatusBadge,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -93,18 +94,27 @@ function sortOption(sortBy: LeadSortField, sortDirection: SortDirection, label: 
 })
 export class LeadsPage {
   private readonly api = inject(LeadManagementApi);
+  private readonly advisorDirectory = inject(AdvisorDirectory);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly now = inject(CLOCK);
+  private readonly leadChanges = inject(LeadChanges);
 
+  /** Navigation state for links that open the lead dialog: closing it steps back to this list. */
+  protected readonly fromList = FROM_LEADS_LIST;
   protected readonly icons = {
-    search: Search, clear: X, filters: SlidersHorizontal, reset: RotateCcw, plus: Plus, open: ChevronRight,
-    sort: ArrowUpDown, asc: ArrowUp, desc: ArrowDown, overdue: AlarmClock, duplicate: Copy, noResults: SearchX,
+    search: Search, clear: X, filters: SlidersHorizontal, reset: RotateCcw,
+    sort: ArrowUpDown, asc: ArrowUp, desc: ArrowDown, noResults: SearchX,
   };
-  protected readonly statuses = LEAD_STATUSES;
-  protected readonly sources = LEAD_SOURCES;
-  protected readonly statusLabels = LEAD_STATUS_LABELS;
   protected readonly sourceLabels = LEAD_SOURCE_LABELS;
+  protected readonly statusFilterOptions: readonly SelectOption<string>[] = [
+    { value: '', label: 'All statuses' },
+    ...LEAD_STATUSES.map((status) => ({ value: status, label: LEAD_STATUS_LABELS[status] })),
+  ];
+  protected readonly sourceFilterOptions: readonly SelectOption<string>[] = [
+    { value: '', label: 'All sources' },
+    ...LEAD_SOURCES.map((source) => ({ value: source, label: LEAD_SOURCE_LABELS[source] })),
+  ];
   protected readonly sortOptions: readonly SortOption[] = [
     sortOption('createdAt', 'desc', 'Newest first'),
     sortOption('createdAt', 'asc', 'Oldest first'),
@@ -129,7 +139,7 @@ export class LeadsPage {
   protected readonly advisorsState = toSignal(
     this.reloadAdvisors$.pipe(
       startWith(undefined),
-      switchMap(() => toLoadState(this.api.getAdvisors())),
+      switchMap(() => toLoadState(this.advisorDirectory.advisors())),
     ),
     { initialValue: LOADING },
   );
@@ -143,6 +153,11 @@ export class LeadsPage {
     }
     return advisors;
   });
+  protected readonly advisorFilterOptions = computed<SelectOption<string>[]>(() => [
+    { value: '', label: 'All advisors' },
+    { value: 'unassigned', label: 'Unassigned' },
+    ...this.advisorOptions().map((advisor) => ({ value: advisor.id.toString(), label: advisor.fullName })),
+  ]);
 
   /** What is typed in the search box; it reaches the URL (and the API) after a short pause. */
   protected readonly searchText = signal('');
@@ -175,9 +190,10 @@ export class LeadsPage {
   private lastSubmittedSearch: string | null = null;
 
   constructor() {
-    // Load leads whenever the query changes (or on retry). switchMap unsubscribes from the
-    // previous request, so a slow older response can never overwrite newer results.
-    combineLatest([this.query$, this.retry$.pipe(startWith(undefined))])
+    // Load leads whenever the query changes, on retry, and after the lead dialog saved a lead.
+    // switchMap unsubscribes from the previous request, so a slow older response can never
+    // overwrite newer results.
+    combineLatest([this.query$, merge(this.retry$, this.leadChanges.saved$).pipe(startWith(undefined))])
       .pipe(
         tap(() => {
           this.loading.set(true);
@@ -297,7 +313,7 @@ export class LeadsPage {
     if (event.target instanceof Element && event.target.closest('a, button')) {
       return;
     }
-    void this.router.navigate(['/leads', lead.id]);
+    void this.router.navigate(['/leads', lead.id], { queryParamsHandling: 'preserve', state: FROM_LEADS_LIST });
   }
 
   protected relative(iso: string): string {

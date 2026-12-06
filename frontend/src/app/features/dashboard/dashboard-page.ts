@@ -1,35 +1,26 @@
-import { CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { BehaviorSubject, forkJoin, map, switchMap } from 'rxjs';
-import { AlarmClock, ChevronRight, CircleCheck, Copy, LucideAngularModule, Plus, UserRoundX } from 'lucide-angular';
+import { CircleCheck, LucideAngularModule } from 'lucide-angular';
 import { CLOCK } from '../../core/data/clock';
 import { LeadManagementApi } from '../../core/data/lead-management-api';
 import { LOADING, toLoadState } from '../../core/data/load-state';
-import { AdvisorPerformance } from '../../core/models/advisor.model';
-import { DashboardStats } from '../../core/models/dashboard.model';
-import { DEFAULT_LEAD_QUERY, LeadStatus, LeadView } from '../../core/models/lead.model';
-import { ConversionRing } from '../../shared/ui/conversion-ring';
+import { DEFAULT_LEAD_QUERY, LeadStatus } from '../../core/models/lead.model';
 import { ErrorState } from '../../shared/ui/error-state';
 import { PageHeader } from '../../shared/ui/page-header';
-import { statusDotClass } from '../../shared/ui/status-badge';
+import { STATUS_COLORS } from '../../shared/ui/status-badge';
 import { formatRelativeTime, percentage } from '../../shared/utils/format';
 import { AdvisorPerformanceTable } from '../advisors/advisor-performance-table';
-
-interface DashboardData {
-  readonly stats: DashboardStats;
-  readonly performance: AdvisorPerformance[];
-  /** The most overdue follow-ups (oldest follow-up date first). */
-  readonly overdueLeads: LeadView[];
-}
 
 interface Kpi {
   readonly label: string;
   readonly value: string;
   readonly caption: string;
+  /** The status colour, for the four status counts. */
   readonly dotClass: string | null;
-  readonly queryParams: Record<string, string | boolean> | null;
+  readonly queryParams: Record<string, string | boolean>;
   readonly alert: boolean;
 }
 
@@ -47,13 +38,11 @@ const OVERDUE_PREVIEW_SIZE = 5;
   selector: 'app-dashboard-page',
   imports: [
     AdvisorPerformanceTable,
-    ConversionRing,
     CurrencyPipe,
     DatePipe,
     DecimalPipe,
     ErrorState,
     LucideAngularModule,
-    NgTemplateOutlet,
     PageHeader,
     RouterLink,
   ],
@@ -65,7 +54,7 @@ export class DashboardPage {
   private readonly now = inject(CLOCK);
   private readonly reload$ = new BehaviorSubject<void>(undefined);
 
-  protected readonly icons = { plus: Plus, chevron: ChevronRight, overdue: AlarmClock, duplicate: Copy, unassigned: UserRoundX, done: CircleCheck };
+  protected readonly icons = { done: CircleCheck };
   protected readonly today = this.now();
 
   /** Every statistic comes from the API (or the mock): nothing is hard-coded. Reloaded on each visit. */
@@ -101,32 +90,32 @@ export class DashboardPage {
     const stats = this.stats();
     if (!stats) return [];
     const share = (count: number) => `${Math.round(percentage(count, stats.totalLeads))}% of all leads`;
-    const closed = stats.wonLeads + stats.lostLeads;
+    const overdue = stats.overdueFollowUps > 0;
 
     const kpis: Kpi[] = [
       { label: 'Total leads', value: `${stats.totalLeads}`, caption: `${stats.unassignedLeads} unassigned`, dotClass: null, queryParams: {}, alert: false },
-      { label: 'New', value: `${stats.newLeads}`, caption: share(stats.newLeads), dotClass: statusDotClass('new'), queryParams: { status: 'new' }, alert: false },
-      { label: 'In progress', value: `${stats.inProgressLeads}`, caption: share(stats.inProgressLeads), dotClass: statusDotClass('in_progress'), queryParams: { status: 'in_progress' }, alert: false },
-      { label: 'Won', value: `${stats.wonLeads}`, caption: share(stats.wonLeads), dotClass: statusDotClass('won'), queryParams: { status: 'won' }, alert: false },
-      { label: 'Lost', value: `${stats.lostLeads}`, caption: share(stats.lostLeads), dotClass: statusDotClass('lost'), queryParams: { status: 'lost' }, alert: false },
+      { label: 'New', value: `${stats.newLeads}`, caption: share(stats.newLeads), dotClass: STATUS_COLORS.new, queryParams: { status: 'new' }, alert: false },
+      { label: 'In progress', value: `${stats.inProgressLeads}`, caption: share(stats.inProgressLeads), dotClass: STATUS_COLORS.in_progress, queryParams: { status: 'in_progress' }, alert: false },
+      { label: 'Won', value: `${stats.wonLeads}`, caption: share(stats.wonLeads), dotClass: STATUS_COLORS.won, queryParams: { status: 'won' }, alert: false },
+      { label: 'Lost', value: `${stats.lostLeads}`, caption: share(stats.lostLeads), dotClass: STATUS_COLORS.lost, queryParams: { status: 'lost' }, alert: false },
       {
         label: 'Overdue follow-ups',
         value: `${stats.overdueFollowUps}`,
-        caption: stats.overdueFollowUps > 0 ? 'Past follow-up date' : 'All follow-ups on time',
+        caption: overdue ? 'Past follow-up date' : 'All follow-ups on time',
         dotClass: null,
         queryParams: { overdue: true },
-        alert: stats.overdueFollowUps > 0,
-      },
-      {
-        label: 'Conversion rate',
-        value: `${formatPercent(stats.conversionRate)}%`,
-        caption: closed === 0 ? 'No closed leads yet' : `${stats.wonLeads} won of ${closed} closed`,
-        dotClass: null,
-        queryParams: null,
-        alert: false,
+        alert: overdue,
       },
     ];
     return kpis;
+  });
+
+  /** "6 won of 12 closed" */
+  protected readonly conversionCaption = computed(() => {
+    const stats = this.stats();
+    if (!stats) return '';
+    const closed = stats.wonLeads + stats.lostLeads;
+    return closed === 0 ? 'No closed leads yet' : `${stats.wonLeads} won of ${closed} closed`;
   });
 
   protected readonly pipeline = computed<PipelineSegment[]>(() => {
@@ -140,10 +129,10 @@ export class DashboardPage {
       barClass,
     });
     return [
-      segment('new', 'New', stats.newLeads, 'bg-blue-500'),
-      segment('in_progress', 'In progress', stats.inProgressLeads, 'bg-amber-400'),
-      segment('won', 'Won', stats.wonLeads, 'bg-emerald-500'),
-      segment('lost', 'Lost', stats.lostLeads, 'bg-rose-300'),
+      segment('new', 'New', stats.newLeads, STATUS_COLORS.new),
+      segment('in_progress', 'In progress', stats.inProgressLeads, STATUS_COLORS.in_progress),
+      segment('won', 'Won', stats.wonLeads, STATUS_COLORS.won),
+      segment('lost', 'Lost', stats.lostLeads, STATUS_COLORS.lost),
     ];
   });
 
@@ -158,8 +147,4 @@ export class DashboardPage {
   protected retry(): void {
     this.reload$.next();
   }
-}
-
-function formatPercent(value: number): string {
-  return Number.isInteger(value) ? `${value}` : value.toFixed(2);
 }

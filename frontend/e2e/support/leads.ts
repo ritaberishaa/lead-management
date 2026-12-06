@@ -1,4 +1,4 @@
-import { APIRequestContext, Page, expect } from '@playwright/test';
+import { APIRequestContext, Locator, Page, expect } from '@playwright/test';
 
 /**
  * Helpers shared by the journeys. Each test creates its own leads with a unique token in the name
@@ -54,6 +54,22 @@ export async function getLead(request: APIRequestContext, id: number): Promise<A
   const response = await request.get(`/api/leads/${id}`);
   expect(response.ok()).toBe(true);
   return (await response.json()) as ApiLead;
+}
+
+/**
+ * The lead dialog (create or edit), which opens over the leads list. Its fields are looked up inside
+ * it, because the list behind it has similar labels (its search box mentions "email" and "phone").
+ */
+export function leadDialog(page: Page): Locator {
+  return page.getByRole('dialog');
+}
+
+/** Chooses an option in one of the app's dropdowns: opens its list and clicks the option. */
+export async function choose(dropdown: Locator, option: string): Promise<void> {
+  await dropdown.click();
+  const list = dropdown.page().locator(`#${await dropdown.getAttribute('aria-controls')}`);
+  await list.getByRole('option', { name: option, exact: true }).click();
+  await expect(dropdown).toHaveText(option);
 }
 
 /** Names in the leads table, top to bottom (desktop layout). */

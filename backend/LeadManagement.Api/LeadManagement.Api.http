@@ -36,10 +36,6 @@ Accept: application/json
 GET {{baseUrl}}/api/leads?unassigned=true
 Accept: application/json
 
-### Leads: overdue follow-ups only
-GET {{baseUrl}}/api/leads?overdue=true
-Accept: application/json
-
 ### Leads: possible duplicates only
 GET {{baseUrl}}/api/leads?duplicates=true
 Accept: application/json

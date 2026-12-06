@@ -5,16 +5,14 @@ import { Inbox, LucideAngularModule, LucideIconData } from 'lucide-angular';
   selector: 'app-empty-state',
   imports: [LucideAngularModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex flex-col items-center justify-center px-6 py-14 text-center' },
+  host: { class: 'flex flex-col items-center justify-center px-6 py-10 text-center' },
   template: `
-    <span class="mb-3 inline-flex size-10 items-center justify-center rounded-lg bg-zinc-100 text-zinc-500">
-      <lucide-icon [img]="icon()" [size]="20" />
-    </span>
-    <p class="text-[14px] font-medium text-zinc-900">{{ title() }}</p>
+    <lucide-icon [img]="icon()" [size]="22" class="mb-2 text-stone-400" />
+    <p class="text-[14px] font-medium text-stone-900">{{ title() }}</p>
     @if (description()) {
-      <p class="mt-1 max-w-sm text-[13px] text-zinc-500">{{ description() }}</p>
+      <p class="mt-1 max-w-sm text-[13px] text-stone-500">{{ description() }}</p>
     }
-    <div class="mt-4 flex gap-2 empty:hidden"><ng-content /></div>
+    <div class="mt-3 flex gap-2 empty:hidden"><ng-content /></div>
   `,
 })
 export class EmptyState {

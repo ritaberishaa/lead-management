@@ -1,250 +1,256 @@
 @let state = loadState();
 @let saved = lead();
 
-<app-page-header
-  [title]="isNew() ? 'New lead' : (saved?.fullName ?? 'Lead')"
-  [description]="isNew() ? 'Add a lead and assign it to an advisor.' : saved ? sourceLabels[saved.source] + ' lead · created ' + (saved.createdAt | date: 'd MMMM y') : null"
+<!--
+  The lead dialog: a native modal dialog over the leads list. Escape, the close button, Cancel and a
+  click on the backdrop all leave through close(), which asks first when there are unsaved changes.
+  On phones it fills the screen.
+-->
+<!-- Opening focuses the dialog itself (Tab then reaches the fields), or Full name for a new lead. -->
+<dialog
+  #dialog
+  class="modal max-w-[920px] outline-none max-sm:m-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0"
+  tabindex="-1"
+  [attr.autofocus]="isNew() ? null : ''"
+  aria-labelledby="lead-dialog-title"
+  (keydown.escape)="onCloseRequest($event)"
+  (cancel)="onCloseRequest($event)"
+  (close)="onClosedByBrowser()"
+  (pointerdown)="onDialogPointerDown($event)"
+  (click)="onDialogClick($event)"
 >
-  <nav breadcrumb aria-label="Breadcrumb" class="mb-1.5 flex items-center gap-1 text-[12px] text-zinc-500">
-    <a routerLink="/leads" class="hover:text-zinc-900">Leads</a>
-    <lucide-icon [img]="icons.chevron" [size]="12" class="text-zinc-300" />
-    <span aria-current="page" class="text-zinc-700">{{ isNew() ? 'New lead' : '#' + id() }}</span>
-  </nav>
+  <header class="flex shrink-0 items-center gap-3 border-b border-stone-200 py-2.5 pr-2.5 pl-4">
+    <div class="min-w-0 flex-1">
+      <h2 id="lead-dialog-title" class="truncate text-[15px] font-semibold text-stone-900">
+        {{ isNew() ? 'New lead' : (saved?.fullName ?? 'Lead') }}
+      </h2>
+      <p class="truncate text-[12px] text-stone-500">
+        @if (isNew()) {
+          Add a lead and assign it to an advisor.
+        } @else if (saved) {
+          #{{ saved.id }} · {{ sourceLabels[saved.source] }} lead · created {{ saved.createdAt | date: 'd MMMM y' }}
+        } @else {
+          Lead #{{ id() }}
+        }
+      </p>
+    </div>
+    <button type="button" class="btn btn-ghost btn-icon text-stone-500" (click)="close()" aria-label="Close">
+      <lucide-icon [img]="icons.close" [size]="17" />
+    </button>
+  </header>
+
+  <!--
+    flex-auto, not flex-1: the dialog is as tall as its content, and some browsers (Safari 18) size it
+    from a 0% flex basis, which collapsed this body to nothing. min-h-0 lets it scroll when capped.
+  -->
+  <div class="min-h-0 flex-auto overflow-y-auto overscroll-contain">
+    @if (state.status === 'loading') {
+      <div class="grid lg:grid-cols-[minmax(0,1fr)_280px]" aria-busy="true" aria-label="Loading lead">
+        <div class="space-y-4 p-4">
+          @for (row of [1, 2, 3, 4, 5]; track row) {
+            <div><div class="skeleton h-3 w-24"></div><div class="skeleton mt-1.5 h-9 w-full"></div></div>
+          }
+        </div>
+        <div class="space-y-3 border-stone-200 bg-stone-50 p-4 lg:border-l">
+          @for (row of [1, 2, 3, 4]; track row) {
+            <div class="skeleton h-4 w-full"></div>
+          }
+        </div>
+      </div>
+    } @else if (state.status === 'error') {
+      @if (state.error.isNotFound) {
+        <app-empty-state title="Lead not found" [description]="'There is no lead with id ' + id() + '. It may have been removed.'" [icon]="icons.notFound">
+          <button type="button" class="btn btn-secondary" (click)="close()">Back to leads</button>
+        </app-empty-state>
+      } @else {
+        <app-error-state [error]="state.error" context="this lead" (retry)="retry()" />
+      }
+    } @else {
+      <form id="lead-form" [formGroup]="form" (ngSubmit)="save()" novalidate class="grid lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div class="space-y-5 p-4">
+          @if (saveError(); as saveError) {
+            <div role="alert" class="flex items-start gap-2.5 rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-800">
+              <lucide-icon [img]="icons.alert" [size]="16" class="mt-px" />
+              <div>
+                <p class="font-medium">{{ saveError.isUnreachable ? 'Can’t reach the server.' : saveError.title }}</p>
+                <p class="mt-0.5 text-red-700">{{ saveError.isUnreachable ? 'Your changes are still here. Try saving again in a moment.' : (saveError.detail ?? 'Please try again.') }}</p>
+                @if (saveError.isConflict) {
+                  <button type="button" class="btn btn-secondary mt-2" (click)="loadLatestVersion()">Discard my changes and load the latest version</button>
+                }
+              </div>
+            </div>
+          }
+
+          <fieldset [disabled]="saving()">
+            <legend class="mb-2.5 text-[12px] font-medium tracking-wide text-stone-500 uppercase">Contact details</legend>
+            <div class="grid gap-x-3 gap-y-3.5 sm:grid-cols-2">
+              <div class="sm:col-span-2">
+                <label for="fullName" class="field-label">Full name <span class="text-clay-600" aria-hidden="true">*</span></label>
+                <input id="fullName" type="text" class="input" formControlName="fullName" autocomplete="name"
+                  [attr.autofocus]="isNew() ? '' : null"
+                  [attr.maxlength]="constraints.fullNameMaxLength"
+                  [attr.aria-invalid]="!!fieldError('fullName', 'Full name')" aria-describedby="fullName-error" />
+                <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'fullName-error', message: fieldError('fullName', 'Full name') }" />
+              </div>
+              <div>
+                <label for="email" class="field-label">Email <span class="text-clay-600" aria-hidden="true">*</span></label>
+                <input id="email" type="email" class="input" formControlName="email" autocomplete="email" inputmode="email"
+                  [attr.maxlength]="constraints.emailMaxLength"
+                  [attr.aria-invalid]="!!fieldError('email', 'Email')" aria-describedby="email-error" />
+                <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'email-error', message: fieldError('email', 'Email') }" />
+              </div>
+              <div>
+                <label for="phone" class="field-label">Phone <span class="text-clay-600" aria-hidden="true">*</span></label>
+                <input id="phone" type="tel" class="input tabular" formControlName="phone" autocomplete="tel" placeholder="+383 44 123 456"
+                  [attr.maxlength]="constraints.phoneMaxLength"
+                  [attr.aria-invalid]="!!fieldError('phone', 'Phone')" aria-describedby="phone-error phone-hint" />
+                @if (fieldError('phone', 'Phone'); as message) {
+                  <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'phone-error', message }" />
+                } @else {
+                  <p id="phone-hint" class="field-hint">Local (044 …) and international (+383 …) formats are both fine.</p>
+                }
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset [disabled]="saving()">
+            <legend class="mb-2.5 text-[12px] font-medium tracking-wide text-stone-500 uppercase">Pipeline</legend>
+            <div class="grid gap-x-3 gap-y-3.5 sm:grid-cols-2">
+              <div>
+                <label for="status" class="field-label">Status <span class="text-clay-600" aria-hidden="true">*</span></label>
+                <app-select inputId="status" label="Status" formControlName="status" [options]="statusOptions()"
+                  [invalid]="!!fieldError('status', 'Status')" [describedBy]="canSelectNewStatus() ? 'status-error' : 'status-error status-hint'" />
+                @if (!canSelectNewStatus()) {
+                  <p id="status-hint" class="field-hint">Closed leads can reopen as In progress, but cannot return to New.</p>
+                }
+                <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'status-error', message: fieldError('status', 'Status') }" />
+              </div>
+              <div>
+                <label for="source" class="field-label">Source <span class="text-clay-600" aria-hidden="true">*</span></label>
+                <app-select inputId="source" label="Source" formControlName="source" [options]="sourceOptions" placeholder="Select a source"
+                  [invalid]="!!fieldError('source', 'Source')" describedBy="source-error" />
+                <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'source-error', message: fieldError('source', 'Source') }" />
+              </div>
+              <div>
+                <label for="advisorId" class="field-label">Advisor</label>
+                <app-select inputId="advisorId" label="Advisor" formControlName="advisorId" [options]="advisorSelectOptions()"
+                  [invalid]="!!fieldError('advisorId', 'Advisor')" describedBy="advisorId-error advisors-error" />
+                <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'advisorId-error', message: fieldError('advisorId', 'Advisor') }" />
+                @if (advisorsState().status === 'error') {
+                  <p id="advisors-error" class="mt-1 text-[12.5px] text-red-700" role="alert">
+                    The advisor list could not be loaded.
+                    <button type="button" class="font-medium underline underline-offset-2" (click)="retryAdvisors()">Try again</button>
+                  </p>
+                }
+              </div>
+              <div>
+                <label for="value" class="field-label">Lead value <span class="text-clay-600" aria-hidden="true">*</span></label>
+                <div class="relative">
+                  <span class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[13px] text-stone-500">€</span>
+                  <input id="value" type="number" class="input tabular pl-7" formControlName="value" min="0" step="0.01" inputmode="decimal" placeholder="0"
+                    [attr.aria-invalid]="!!fieldError('value', 'Value')" aria-describedby="value-error" />
+                </div>
+                <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'value-error', message: fieldError('value', 'Value') }" />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="nextFollowUpAt" class="field-label">Next follow-up</label>
+                <div class="flex gap-2">
+                  <input id="nextFollowUpAt" type="datetime-local" class="input tabular sm:max-w-64" formControlName="nextFollowUpAt" aria-describedby="followup-hint" />
+                  @if (form.controls.nextFollowUpAt.value) {
+                    <button type="button" class="btn btn-ghost h-9" (click)="clearFollowUp()">Clear</button>
+                  }
+                </div>
+                <p id="followup-hint" class="field-hint">Optional. In your local time zone.</p>
+              </div>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- Insights: computed by the API from the last saved version -->
+        <aside class="border-t border-stone-200 bg-stone-50 p-4 lg:border-t-0 lg:border-l" aria-labelledby="insights-title">
+          <h3 id="insights-title" class="text-[12px] font-medium tracking-wide text-stone-500 uppercase">Lead insights</h3>
+          @if (!saved) {
+            <p class="mt-2 text-[13px] leading-relaxed text-stone-500">
+              Priority, follow-up status and duplicate checks are calculated when the lead is saved.
+            </p>
+          } @else {
+            <dl class="mt-2 divide-y divide-stone-200 text-[13px]">
+              <div class="flex items-center justify-between gap-3 py-2">
+                <dt class="text-stone-500">Status</dt>
+                <dd><app-status-badge [status]="saved.status" /></dd>
+              </div>
+              <div class="grid grid-cols-[1fr_auto] gap-x-3 py-2">
+                <dt class="text-stone-500">Priority</dt>
+                <dd class="text-right"><app-priority-indicator [priority]="saved.priority" /></dd>
+                <dd class="col-span-2 mt-0.5 text-[12px] text-stone-500">{{ priorityExplanations[saved.priority] }}</dd>
+              </div>
+              <div class="py-2">
+                <dt class="text-stone-500">Next follow-up</dt>
+                @if (saved.isOverdue && saved.nextFollowUpAt) {
+                  <dd class="mt-1"><app-flag-badge flag="overdue" /></dd>
+                  <dd class="mt-0.5 text-[12px] text-stone-600">Was due {{ saved.nextFollowUpAt | date: 'd MMM y, HH:mm' }} ({{ relative(saved.nextFollowUpAt) }}).</dd>
+                } @else if (saved.nextFollowUpAt) {
+                  <dd class="mt-0.5 text-stone-800">{{ saved.nextFollowUpAt | date: 'd MMM y, HH:mm' }}</dd>
+                  <dd class="text-[12px] text-stone-500">
+                    {{ saved.status === 'won' || saved.status === 'lost' ? 'Not tracked: the lead is closed.' : relative(saved.nextFollowUpAt) }}
+                  </dd>
+                } @else {
+                  <dd class="mt-0.5 text-stone-700">Not scheduled</dd>
+                }
+              </div>
+              <div class="py-2">
+                <dt class="text-stone-500">Duplicate check</dt>
+                @if (saved.isPossibleDuplicate) {
+                  <dd class="mt-1"><app-flag-badge flag="duplicate" /></dd>
+                  <dd class="mt-0.5 text-[12px] text-stone-600">
+                    Another lead has the same email or phone number.
+                    <a routerLink="/leads" [queryParams]="{ duplicates: true }" class="link">Review duplicates</a>
+                  </dd>
+                } @else {
+                  <dd class="mt-0.5 text-stone-700">No other lead shares this email or phone.</dd>
+                }
+              </div>
+              <div class="flex items-center justify-between gap-3 py-2">
+                <dt class="text-stone-500">Value</dt>
+                <dd class="tabular font-medium">{{ saved.value | currency: 'EUR' : 'symbol' : '1.0-2' }}</dd>
+              </div>
+              <div class="flex items-center justify-between gap-3 py-2">
+                <dt class="text-stone-500">Advisor</dt>
+                <dd class="truncate" [class.text-stone-500]="!saved.advisorName">{{ saved.advisorName ?? 'Unassigned' }}</dd>
+              </div>
+              <div class="flex items-center justify-between gap-3 py-2">
+                <dt class="text-stone-500">Created</dt>
+                <dd class="tabular">{{ saved.createdAt | date: 'd MMM y' }}</dd>
+              </div>
+            </dl>
+          }
+        </aside>
+      </form>
+    }
+  </div>
 
   @if (state.status === 'loaded') {
-    <div class="hidden items-center gap-2 sm:flex">
-      <button type="button" class="btn btn-secondary" (click)="cancel()" [disabled]="saving()">Cancel</button>
-      <ng-container [ngTemplateOutlet]="saveButton" />
-    </div>
-  }
-</app-page-header>
-
-@if (state.status === 'loading') {
-  <div class="grid gap-4 lg:grid-cols-3" aria-busy="true" aria-label="Loading lead">
-    <div class="card space-y-5 p-5 lg:col-span-2">
-      @for (row of [1, 2, 3, 4]; track row) {
-        <div><div class="skeleton h-3 w-24"></div><div class="skeleton mt-2 h-9 w-full"></div></div>
+    <footer class="flex shrink-0 items-center gap-3 border-t border-stone-200 px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+      @if (form.dirty) {
+        <p class="hidden text-[12px] text-stone-500 sm:block">Unsaved changes{{ saved ? ' · insights update after saving' : '' }}</p>
       }
-    </div>
-    <div class="card space-y-3 p-5">
-      <div class="skeleton h-3 w-28"></div><div class="skeleton h-4 w-full"></div><div class="skeleton h-4 w-3/4"></div>
-    </div>
-  </div>
-} @else if (state.status === 'error') {
-  <div class="card">
-    @if (state.error.isNotFound) {
-      <app-empty-state title="Lead not found" [description]="'There is no lead with id ' + id() + '. It may have been removed.'" [icon]="icons.notFound">
-        <a routerLink="/leads" class="btn btn-secondary">Back to leads</a>
-      </app-empty-state>
-    } @else {
-      <app-error-state [error]="state.error" context="this lead" (retry)="retry()" />
-    }
-  </div>
-} @else {
-  <form id="lead-form" [formGroup]="form" (ngSubmit)="save()" novalidate class="grid items-start gap-4 lg:grid-cols-3">
-    <div class="space-y-4 lg:col-span-2">
-      @if (saveError(); as saveError) {
-        <div role="alert" class="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800">
-          <lucide-icon [img]="icons.alert" [size]="16" class="mt-px" />
-          <div>
-            <p class="font-medium">{{ saveError.isUnreachable ? 'Can’t reach the server.' : saveError.title }}</p>
-            <p class="mt-0.5 text-rose-700">{{ saveError.isUnreachable ? 'Your changes are still here. Try saving again in a moment.' : (saveError.detail ?? 'Please try again.') }}</p>
-            @if (saveError.isConflict) {
-              <button type="button" class="btn btn-secondary mt-2.5" (click)="loadLatestVersion()">Discard my changes and load the latest version</button>
-            }
-          </div>
-        </div>
-      }
-
-      <fieldset class="card" [disabled]="saving()">
-        <legend class="sr-only">Contact details</legend>
-        <div class="card-header"><h2 class="card-title">Contact details</h2></div>
-        <div class="grid gap-x-4 gap-y-5 p-4 sm:grid-cols-2 sm:p-5">
-          <div class="sm:col-span-2">
-            <label for="fullName" class="field-label">Full name <span class="text-rose-600" aria-hidden="true">*</span></label>
-            <input id="fullName" type="text" class="input" formControlName="fullName" autocomplete="name"
-              [attr.maxlength]="constraints.fullNameMaxLength"
-              [attr.aria-invalid]="!!fieldError('fullName', 'Full name')" aria-describedby="fullName-error" />
-            <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'fullName-error', message: fieldError('fullName', 'Full name') }" />
-          </div>
-          <div>
-            <label for="email" class="field-label">Email <span class="text-rose-600" aria-hidden="true">*</span></label>
-            <input id="email" type="email" class="input" formControlName="email" autocomplete="email" inputmode="email"
-              [attr.maxlength]="constraints.emailMaxLength"
-              [attr.aria-invalid]="!!fieldError('email', 'Email')" aria-describedby="email-error" />
-            <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'email-error', message: fieldError('email', 'Email') }" />
-          </div>
-          <div>
-            <label for="phone" class="field-label">Phone <span class="text-rose-600" aria-hidden="true">*</span></label>
-            <input id="phone" type="tel" class="input tabular" formControlName="phone" autocomplete="tel" placeholder="+383 44 123 456"
-              [attr.maxlength]="constraints.phoneMaxLength"
-              [attr.aria-invalid]="!!fieldError('phone', 'Phone')" aria-describedby="phone-error phone-hint" />
-            @if (fieldError('phone', 'Phone'); as message) {
-              <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'phone-error', message }" />
-            } @else {
-              <p id="phone-hint" class="field-hint">Local (044 …) and international (+383 …) formats are both fine.</p>
-            }
-          </div>
-        </div>
-      </fieldset>
-
-      <fieldset class="card" [disabled]="saving()">
-        <legend class="sr-only">Pipeline</legend>
-        <div class="card-header"><h2 class="card-title">Pipeline</h2></div>
-        <div class="grid gap-x-4 gap-y-5 p-4 sm:grid-cols-2 sm:p-5">
-          <div>
-            <label for="status" class="field-label">Status <span class="text-rose-600" aria-hidden="true">*</span></label>
-            <select id="status" class="input" formControlName="status" [attr.aria-invalid]="!!fieldError('status', 'Status')" [attr.aria-describedby]="canSelectNewStatus() ? 'status-error' : 'status-error status-hint'">
-              @for (status of statuses; track status) {
-                <option [ngValue]="status" [disabled]="status === 'new' && !canSelectNewStatus()">{{ statusLabels[status] }}</option>
-              }
-            </select>
-            @if (!canSelectNewStatus()) {
-              <p id="status-hint" class="field-hint">Closed leads can reopen as In progress, but cannot return to New.</p>
-            }
-            <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'status-error', message: fieldError('status', 'Status') }" />
-          </div>
-          <div>
-            <label for="source" class="field-label">Source <span class="text-rose-600" aria-hidden="true">*</span></label>
-            <select id="source" class="input" formControlName="source" [attr.aria-invalid]="!!fieldError('source', 'Source')" aria-describedby="source-error">
-              <option [ngValue]="null" disabled>Select a source</option>
-              @for (source of sources; track source) {
-                <option [ngValue]="source">{{ sourceLabels[source] }}</option>
-              }
-            </select>
-            <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'source-error', message: fieldError('source', 'Source') }" />
-          </div>
-          <div>
-            <label for="advisorId" class="field-label">Advisor</label>
-            <select id="advisorId" class="input" formControlName="advisorId" [attr.aria-invalid]="!!fieldError('advisorId', 'Advisor')" aria-describedby="advisorId-error advisors-error">
-              <option [ngValue]="null">Unassigned</option>
-              @for (advisor of advisorOptions(); track advisor.id) {
-                <option [ngValue]="advisor.id">{{ advisor.fullName }}</option>
-              }
-            </select>
-            <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'advisorId-error', message: fieldError('advisorId', 'Advisor') }" />
-            @if (advisorsState().status === 'error') {
-              <p id="advisors-error" class="mt-1.5 text-[12.5px] text-rose-700" role="alert">
-                The advisor list could not be loaded.
-                <button type="button" class="font-medium underline underline-offset-2" (click)="retryAdvisors()">Try again</button>
-              </p>
-            }
-          </div>
-          <div>
-            <label for="value" class="field-label">Lead value <span class="text-rose-600" aria-hidden="true">*</span></label>
-            <div class="relative">
-              <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[13px] text-zinc-500">€</span>
-              <input id="value" type="number" class="input tabular pl-7" formControlName="value" min="0" step="0.01" inputmode="decimal" placeholder="0"
-                [attr.aria-invalid]="!!fieldError('value', 'Value')" aria-describedby="value-error" />
-            </div>
-            <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'value-error', message: fieldError('value', 'Value') }" />
-          </div>
-          <div class="sm:col-span-2">
-            <label for="nextFollowUpAt" class="field-label">Next follow-up</label>
-            <div class="flex gap-2">
-              <input id="nextFollowUpAt" type="datetime-local" class="input tabular sm:max-w-64" formControlName="nextFollowUpAt" aria-describedby="followup-hint" />
-              @if (form.controls.nextFollowUpAt.value) {
-                <button type="button" class="btn btn-ghost h-9" (click)="clearFollowUp()">Clear</button>
-              }
-            </div>
-            <p id="followup-hint" class="field-hint">Optional. In your local time zone.</p>
-          </div>
-        </div>
-      </fieldset>
-    </div>
-
-    <!-- Insights: computed by the API from the last saved version -->
-    <aside class="card lg:sticky lg:top-6" aria-labelledby="insights-title">
-      <div class="card-header">
-        <h2 id="insights-title" class="card-title">Lead insights</h2>
-        @if (saved) {
-          <app-status-badge [status]="saved.status" />
-        }
+      <div class="flex w-full gap-2 sm:ml-auto sm:w-auto">
+        <button type="button" class="btn btn-secondary max-sm:h-10 max-sm:flex-1" (click)="close()" [disabled]="saving()">Cancel</button>
+        <button type="submit" form="lead-form" class="btn btn-primary min-w-24 max-sm:h-10 max-sm:flex-1" [disabled]="saving()" [attr.aria-busy]="saving()">
+          @if (saving()) {
+            <lucide-icon [img]="icons.spinner" [size]="15" class="animate-spin" />
+            Saving…
+          } @else {
+            {{ isNew() ? 'Create lead' : 'Save changes' }}
+          }
+        </button>
       </div>
-      @if (!saved) {
-        <p class="p-4 text-[13px] leading-relaxed text-zinc-500">
-          Priority, follow-up status and duplicate checks are calculated when the lead is saved.
-        </p>
-      } @else {
-        <dl class="divide-y divide-zinc-100 text-[13px]">
-          <div class="px-4 py-3">
-            <dt class="text-[12px] text-zinc-500">Priority</dt>
-            <dd class="mt-1"><app-priority-indicator [priority]="saved.priority" /></dd>
-            <dd class="mt-1 text-[12px] text-zinc-500">{{ priorityExplanations[saved.priority] }}</dd>
-          </div>
-          <div class="px-4 py-3">
-            <dt class="text-[12px] text-zinc-500">Next follow-up</dt>
-            @if (saved.isOverdue && saved.nextFollowUpAt) {
-              <dd class="mt-1.5"><app-flag-badge flag="overdue" /></dd>
-              <dd class="mt-1 text-[12px] text-zinc-600">Was due {{ saved.nextFollowUpAt | date: 'd MMM y, HH:mm' }} ({{ relative(saved.nextFollowUpAt) }}).</dd>
-            } @else if (saved.nextFollowUpAt) {
-              <dd class="mt-1 text-zinc-800">{{ saved.nextFollowUpAt | date: 'd MMM y, HH:mm' }}</dd>
-              <dd class="mt-0.5 text-[12px] text-zinc-500">
-                {{ saved.status === 'won' || saved.status === 'lost' ? 'Not tracked: the lead is closed.' : relative(saved.nextFollowUpAt) }}
-              </dd>
-            } @else {
-              <dd class="mt-1 text-zinc-500">Not scheduled</dd>
-            }
-          </div>
-          <div class="px-4 py-3">
-            <dt class="text-[12px] text-zinc-500">Duplicate check</dt>
-            @if (saved.isPossibleDuplicate) {
-              <dd class="mt-1.5"><app-flag-badge flag="duplicate" /></dd>
-              <dd class="mt-1 text-[12px] text-zinc-600">
-                Another lead has the same email or phone number.
-                <a routerLink="/leads" [queryParams]="{ duplicates: true }" class="link">Review duplicates</a>
-              </dd>
-            } @else {
-              <dd class="mt-1 flex items-center gap-1.5 text-zinc-700">
-                <lucide-icon [img]="icons.ok" [size]="14" class="text-emerald-600" />
-                No other lead shares this email or phone.
-              </dd>
-            }
-          </div>
-        </dl>
-        <!-- A second list: a <dl> allows only one level of <div> around its terms -->
-        <dl class="grid grid-cols-2 gap-3 border-t border-zinc-100 px-4 py-3 text-[13px]">
-          <div>
-            <dt class="text-[12px] text-zinc-500">Value</dt>
-            <dd class="tabular mt-0.5 font-medium">{{ saved.value | currency: 'EUR' : 'symbol' : '1.0-2' }}</dd>
-          </div>
-          <div>
-            <dt class="text-[12px] text-zinc-500">Advisor</dt>
-            <dd class="mt-0.5 truncate" [class.text-zinc-500]="!saved.advisorName">{{ saved.advisorName ?? 'Unassigned' }}</dd>
-          </div>
-          <div>
-            <dt class="text-[12px] text-zinc-500">Created</dt>
-            <dd class="tabular mt-0.5">{{ saved.createdAt | date: 'd MMM y' }}</dd>
-          </div>
-          <div>
-            <dt class="text-[12px] text-zinc-500">Lead ID</dt>
-            <dd class="tabular mt-0.5">#{{ saved.id }}</dd>
-          </div>
-        </dl>
-        @if (form.dirty) {
-          <p class="border-t border-zinc-100 bg-amber-50/60 px-4 py-2.5 text-[12px] text-amber-800">You have unsaved changes. Insights update after saving.</p>
-        }
-      }
-    </aside>
-  </form>
+    </footer>
+  }
 
-  <!-- Phone: actions stay reachable above the tab bar -->
-  <div class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex gap-2 border-t border-zinc-200 bg-white/95 p-3 backdrop-blur sm:hidden">
-    <button type="button" class="btn btn-secondary h-10 flex-1" (click)="cancel()" [disabled]="saving()">Cancel</button>
-    <ng-container [ngTemplateOutlet]="saveButton" [ngTemplateOutletContext]="{ mobile: true }" />
-  </div>
-}
-
-<ng-template #saveButton let-mobile="mobile">
-  <button type="submit" form="lead-form" class="btn btn-primary" [class]="mobile ? 'h-10 flex-1' : ''" [disabled]="saving()" [attr.aria-busy]="saving()">
-    @if (saving()) {
-      <lucide-icon [img]="icons.spinner" [size]="15" class="animate-spin" />
-      Saving…
-    } @else {
-      {{ isNew() ? 'Create lead' : 'Save changes' }}
-    }
-  </button>
-</ng-template>
+  <!-- The page's notifications are inert behind a modal dialog, so the dialog shows its own copy. -->
+  <app-toasts placement="dialog" />
+</dialog>
 
 <ng-template #error let-id="id" let-message="message">
   @if (message) {

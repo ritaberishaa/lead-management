@@ -65,13 +65,49 @@ test('the leads list and a lead can be used with the keyboard only, with a visib
   const focusStyle = await leadLink.evaluate((link) => getComputedStyle(link).outlineStyle);
   expect(focusStyle).not.toBe('none');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/leads\/3$/);
+  await expect(page).toHaveURL(/\/leads\/3\?search=elira$/);
 
-  // The form fields are reachable and show a focus indicator.
+  // The dialog's fields are reachable and show a focus indicator.
   const fullName = page.getByLabel('Full name');
   for (let presses = 0; presses < 40 && !(await fullName.evaluate((input) => input === document.activeElement)); presses++) {
     await page.keyboard.press('Tab');
   }
   await expect(fullName).toBeFocused();
   expect(await fullName.evaluate((input) => getComputedStyle(input).boxShadow)).not.toBe('none');
+
+  // Escape closes the dialog and returns focus to the lead's link.
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/leads\?search=elira$/);
+  await expect(leadLink).toBeFocused();
+});
+
+test('the confirmation dialog has no violations', async ({ page }) => {
+  await page.goto('/leads/2');
+  await page.getByRole('dialog').getByLabel('Full name').fill('Edited');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toBeVisible();
+  // Let the fade-in finish: halfway through it, the colours are not yet the final ones.
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState === 'finished'));
+
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(results.violations.map((violation) => violation.id)).toEqual([]);
+});
+
+test('an open dropdown list has no violations and can be used with the keyboard', async ({ page }) => {
+  await page.goto('/leads/2');
+  const status = page.getByRole('dialog').getByRole('combobox', { name: 'Status' });
+  await expect(status).toHaveText('In progress');
+  await status.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('listbox', { name: 'Status' })).toBeVisible();
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState === 'finished'));
+
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(results.violations.map((violation) => violation.id)).toEqual([]);
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(status).toHaveText('Won');
+  await expect(status).toBeFocused();
+  await expect(page.getByRole('listbox', { name: 'Status' })).toBeHidden();
 });

@@ -55,24 +55,12 @@
               "sourceMap": true
             },
             "mock": {
-              "optimization": false,
-              "extractLicenses": false,
-              "sourceMap": true,
               "fileReplacements": [
                 {
                   "replace": "src/environments/environment.ts",
                   "with": "src/environments/environment.mock.ts"
                 }
               ]
-            },
-            "mock-production": {
-              "fileReplacements": [
-                {
-                  "replace": "src/environments/environment.ts",
-                  "with": "src/environments/environment.mock.ts"
-                }
-              ],
-              "outputHashing": "all"
             }
           },
           "defaultConfiguration": "production"
@@ -87,7 +75,7 @@
               "buildTarget": "frontend:build:development"
             },
             "mock": {
-              "buildTarget": "frontend:build:mock"
+              "buildTarget": "frontend:build:development,mock"
             }
           },
           "defaultConfiguration": "development",
@@ -96,7 +84,10 @@
           }
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "setupFiles": ["src/test-setup.ts"]
+          }
         }
       }
     }

@@ -11,77 +11,71 @@ import { Avatar } from '../../shared/ui/avatar';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="hidden overflow-x-auto sm:block">
-      <table class="w-full text-[13px]">
+      <table class="w-full">
         <caption class="sr-only">Advisor performance</caption>
         <thead>
           <tr>
-            <th scope="col" class="table-th">Advisor</th>
+            <th scope="col" class="table-th pl-4">Advisor</th>
             <th scope="col" class="table-th text-right">Leads</th>
             <th scope="col" class="table-th text-right">Won</th>
             <th scope="col" class="table-th text-right">Lost</th>
             <th scope="col" class="table-th w-[34%]">Conversion</th>
-            <th scope="col" class="table-th text-right">Won value</th>
+            <th scope="col" class="table-th pr-4 text-right">Won value</th>
           </tr>
         </thead>
         <tbody>
           @for (row of rows(); track row.advisorId) {
-            <tr class="transition-colors hover:bg-zinc-50/70">
-              <td class="table-td">
+            <tr class="transition-colors hover:bg-stone-50">
+              <td class="table-td pl-4">
                 <a
                   [routerLink]="['/leads']"
                   [queryParams]="{ advisorId: row.advisorId }"
-                  class="inline-flex items-center gap-2 font-medium text-zinc-900 hover:text-brand-700"
+                  class="inline-flex items-center gap-2 font-medium text-stone-900 hover:underline"
                   [attr.title]="'View leads of ' + row.advisorName"
                 >
                   <app-avatar [name]="row.advisorName" />
                   {{ row.advisorName }}
                 </a>
               </td>
-              <td class="table-td tabular text-right">{{ row.totalLeads }}</td>
-              <td class="table-td tabular text-right text-emerald-700">{{ row.wonLeads }}</td>
-              <td class="table-td tabular text-right text-rose-700/90">{{ row.lostLeads }}</td>
+              <td class="table-td tabular text-right text-stone-700">{{ row.totalLeads }}</td>
+              <td class="table-td tabular text-right text-stone-700">{{ row.wonLeads }}</td>
+              <td class="table-td tabular text-right text-stone-700">{{ row.lostLeads }}</td>
               <td class="table-td">
                 <div class="flex items-center gap-3">
-                  <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-100" aria-hidden="true">
-                    <div class="h-full rounded-full bg-brand-600" [style.width.%]="row.conversionRate"></div>
+                  <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-100" aria-hidden="true">
+                    <div class="h-full rounded-full bg-status-won" [style.width.%]="row.conversionRate"></div>
                   </div>
-                  <span class="tabular w-14 text-right font-medium" [class.text-zinc-500]="row.wonLeads + row.lostLeads === 0">
+                  <span class="tabular w-12 text-right" [class]="row.wonLeads + row.lostLeads === 0 ? 'text-stone-500' : 'text-stone-900'">
                     {{ row.conversionRate | number: '1.0-2' }}%
                   </span>
                 </div>
               </td>
-              <td class="table-td tabular text-right font-medium">{{ row.wonValue | currency: 'EUR' : 'symbol' : '1.0-2' }}</td>
+              <td class="table-td tabular pr-4 text-right text-stone-900">{{ row.wonValue | currency: 'EUR' : 'symbol' : '1.0-2' }}</td>
             </tr>
           }
         </tbody>
       </table>
     </div>
 
-    <ul class="divide-y divide-zinc-100 sm:hidden">
+    <ul class="divide-y divide-stone-100 sm:hidden">
       @for (row of rows(); track row.advisorId) {
         <li>
-          <a [routerLink]="['/leads']" [queryParams]="{ advisorId: row.advisorId }" class="block px-4 py-3 active:bg-zinc-50">
-            <div class="flex items-center justify-between gap-3">
-              <span class="flex items-center gap-2 font-medium text-zinc-900">
-                <app-avatar [name]="row.advisorName" />
-                {{ row.advisorName }}
-              </span>
-              <span class="tabular font-medium">{{ row.wonValue | currency: 'EUR' : 'symbol' : '1.0-2' }}</span>
-            </div>
-            <div class="mt-2 flex items-center gap-3 text-[12px] text-zinc-500">
-              <span class="tabular">{{ row.totalLeads }} {{ row.totalLeads === 1 ? 'lead' : 'leads' }} · {{ row.wonLeads }} won · {{ row.lostLeads }} lost</span>
-              <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-100" aria-hidden="true">
-                <div class="h-full rounded-full bg-brand-600" [style.width.%]="row.conversionRate"></div>
-              </div>
-              <span class="tabular font-medium text-zinc-900">{{ row.conversionRate | number: '1.0-2' }}%</span>
-            </div>
+          <a [routerLink]="['/leads']" [queryParams]="{ advisorId: row.advisorId }" class="block px-3 py-2.5 active:bg-stone-50">
+            <span class="flex items-center justify-between gap-3">
+              <span class="font-medium text-stone-900">{{ row.advisorName }}</span>
+              <span class="tabular text-stone-900">{{ row.wonValue | currency: 'EUR' : 'symbol' : '1.0-2' }}</span>
+            </span>
+            <span class="tabular mt-0.5 block text-[12.5px] text-stone-500">
+              {{ row.totalLeads }} {{ row.totalLeads === 1 ? 'lead' : 'leads' }} · {{ row.wonLeads }} won · {{ row.lostLeads }} lost ·
+              {{ row.conversionRate | number: '1.0-2' }}% conversion
+            </span>
           </a>
         </li>
       }
     </ul>
 
     @if (rows().length === 0) {
-      <p class="px-4 py-8 text-center text-[13px] text-zinc-500">No advisors yet.</p>
+      <p class="px-4 py-6 text-center text-stone-500">No advisors yet.</p>
     }
   `,
 })

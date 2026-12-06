@@ -1,9 +1,0 @@
-bin/
-obj/
-*.user
-*.suo
-TestResults/
-*.db
-*.db-shm
-*.db-wal
-appsettings.*.local.json

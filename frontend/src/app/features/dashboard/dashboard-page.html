@@ -1,100 +1,78 @@
-<app-page-header title="Overview" [description]="(today | date: 'EEEE, d MMMM y') + ' · Pipeline health, follow-ups and advisor results'">
-  <!-- On phones the top bar already has a New lead button -->
-  <a routerLink="/leads/new" class="btn btn-primary max-md:hidden">
-    <lucide-icon [img]="icons.plus" [size]="15" />
-    New lead
-  </a>
-</app-page-header>
+<app-page-header title="Overview" [description]="today | date: 'EEEE, d MMMM y'" />
 
 @let s = state();
 
 @if (s.status === 'error') {
   <div class="card"><app-error-state [error]="s.error" context="the dashboard" (retry)="retry()" /></div>
 } @else {
-  <!-- KPI strip: one bordered surface split into cells (gap-px over a grey background draws the dividers) -->
-  <section aria-label="Key figures" class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-zinc-200/80 bg-zinc-200/70 shadow-card sm:grid-cols-4 xl:grid-cols-7">
+  <!-- One bordered strip split into cells (gap-px over the grey background draws the dividers) -->
+  <section aria-label="Key figures" class="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-stone-200 bg-stone-200 sm:grid-cols-4 xl:grid-cols-7">
     @if (s.status === 'loading') {
       @for (cell of [1, 2, 3, 4, 5, 6, 7]; track cell) {
-        <div class="bg-white p-4" [class]="cell === 7 ? 'col-span-2 xl:col-span-1' : ''">
+        <div class="bg-white px-4 py-3" [class]="cell === 7 ? 'col-span-2 xl:col-span-1' : ''">
           <div class="skeleton h-3 w-20"></div>
-          <div class="skeleton mt-3 h-7 w-12"></div>
-          <div class="skeleton mt-2 h-3 w-24"></div>
+          <div class="skeleton mt-2 h-6 w-10"></div>
+          <div class="skeleton mt-1.5 h-3 w-24"></div>
         </div>
       }
     } @else {
-      @for (kpi of kpis(); track kpi.label; let last = $last) {
-        @if (kpi.queryParams) {
-          <a
-            routerLink="/leads"
-            [queryParams]="kpi.queryParams"
-            class="group bg-white p-4 transition-colors hover:bg-zinc-50"
-            [attr.title]="'View leads: ' + kpi.label"
-          >
-            <ng-container [ngTemplateOutlet]="kpiBody" [ngTemplateOutletContext]="{ $implicit: kpi }" />
-          </a>
-        } @else {
-          <div class="bg-white p-4" [class]="last ? 'col-span-2 xl:col-span-1' : ''">
-            <ng-container [ngTemplateOutlet]="kpiBody" [ngTemplateOutletContext]="{ $implicit: kpi }" />
-          </div>
-        }
+      @for (kpi of kpis(); track kpi.label) {
+        <a routerLink="/leads" [queryParams]="kpi.queryParams" class="bg-white px-4 py-3 transition-colors hover:bg-stone-50" [attr.title]="'View leads: ' + kpi.label">
+          <span class="flex items-center gap-1.5 text-[12px] text-stone-500">
+            @if (kpi.dotClass) {
+              <span class="size-2 rounded-full" [class]="kpi.dotClass" aria-hidden="true"></span>
+            }
+            {{ kpi.label }}
+          </span>
+          <span class="tabular mt-0.5 block text-[22px] leading-tight font-semibold" [class]="kpi.alert ? 'text-red-700' : 'text-stone-900'">
+            {{ kpi.value }}
+          </span>
+          <span class="block truncate text-[12px] text-stone-500">{{ kpi.caption }}</span>
+        </a>
+      }
+      @if (stats(); as stats) {
+        <div class="col-span-2 bg-white px-4 py-3 xl:col-span-1">
+          <span class="block text-[12px] text-stone-500">Conversion rate</span>
+          <span class="tabular mt-0.5 block text-[22px] leading-tight font-semibold text-stone-900">
+            {{ stats.conversionRate | number: '1.0-2' }}%
+          </span>
+          <span class="block truncate text-[12px] text-stone-500">{{ conversionCaption() }}</span>
+        </div>
       }
     }
   </section>
 
-  <ng-template #kpiBody let-kpi>
-    <p class="flex items-center gap-1.5 text-[12px] font-medium text-zinc-500">
-      @if (kpi.dotClass) {
-        <span class="size-1.5 rounded-full" [class]="kpi.dotClass" aria-hidden="true"></span>
-      }
-      @if (kpi.alert) {
-        <span class="size-1.5 rounded-full bg-red-500" aria-hidden="true"></span>
-      }
-      {{ kpi.label }}
-    </p>
-    <p class="tabular mt-2 text-[26px] leading-none font-semibold tracking-tight" [class]="kpi.alert ? 'text-red-700' : 'text-zinc-900'">
-      {{ kpi.value }}
-    </p>
-    <p class="mt-2 truncate text-[12px] text-zinc-500">{{ kpi.caption }}</p>
-  </ng-template>
-
-  <div class="mt-4 grid gap-4 lg:grid-cols-3">
-    <!-- Pipeline / status distribution -->
+  <div class="mt-3 grid gap-3 lg:grid-cols-5">
+    <!-- Status distribution -->
     <section class="card lg:col-span-2" aria-labelledby="pipeline-title">
       <div class="card-header">
         <h2 id="pipeline-title" class="card-title">Lead status distribution</h2>
         @if (stats(); as stats) {
-          <span class="tabular text-[12px] text-zinc-500">{{ stats.totalLeads }} {{ stats.totalLeads === 1 ? 'lead' : 'leads' }}</span>
+          <span class="tabular text-[12px] text-stone-500">{{ stats.totalLeads }} {{ stats.totalLeads === 1 ? 'lead' : 'leads' }}</span>
         }
       </div>
-      <div class="p-4">
+      <div class="px-4 py-3">
         @if (s.status === 'loading') {
-          <div class="skeleton h-2.5 w-full rounded-full"></div>
-          <div class="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            @for (cell of [1, 2, 3, 4]; track cell) {
-              <div><div class="skeleton h-3 w-16"></div><div class="skeleton mt-2 h-5 w-10"></div></div>
-            }
-          </div>
+          <div class="skeleton h-2 w-full"></div>
+          @for (row of [1, 2, 3, 4]; track row) {
+            <div class="skeleton mt-3 h-4 w-full"></div>
+          }
         } @else {
-          <div class="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-zinc-100" role="img" [attr.aria-label]="'Status distribution: ' + pipelineLabel(pipeline())">
+          <div class="flex h-2 w-full gap-0.5 overflow-hidden rounded-sm bg-stone-100" role="img" [attr.aria-label]="'Status distribution: ' + pipelineLabel(pipeline())">
             @for (segment of pipeline(); track segment.status) {
               @if (segment.count > 0) {
-                <div class="h-full transition-[width] duration-500" [class]="segment.barClass" [style.width.%]="segment.percent"></div>
+                <div class="h-full" [class]="segment.barClass" [style.width.%]="segment.percent"></div>
               }
             }
           </div>
-          <!-- A list of links (a <dl> may not contain links around its terms) -->
-          <ul class="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4" role="list">
+          <ul class="mt-2" role="list">
             @for (segment of pipeline(); track segment.status) {
               <li>
-                <a routerLink="/leads" [queryParams]="{ status: segment.status }" class="group -m-1.5 block rounded-md p-1.5 hover:bg-zinc-50">
-                  <span class="flex items-center gap-1.5 text-[12px] text-zinc-500">
-                    <span class="size-2 rounded-sm" [class]="segment.barClass" aria-hidden="true"></span>
-                    {{ segment.label }}
-                  </span>
-                  <span class="mt-1 flex items-baseline gap-1.5">
-                    <span class="tabular text-lg font-semibold text-zinc-900">{{ segment.count }}</span>
-                    <span class="tabular text-[12px] text-zinc-500">{{ segment.percent | number: '1.0-0' }}%</span>
-                  </span>
+                <a routerLink="/leads" [queryParams]="{ status: segment.status }" class="-mx-2 flex h-8 items-center gap-2 rounded px-2 hover:bg-stone-50">
+                  <span class="size-2 rounded-full" [class]="segment.barClass" aria-hidden="true"></span>
+                  <span class="flex-1 text-stone-700">{{ segment.label }}</span>
+                  <span class="tabular w-8 text-right font-medium text-stone-900">{{ segment.count }}</span>
+                  <span class="tabular w-10 text-right text-[12px] text-stone-500">{{ segment.percent | number: '1.0-0' }}%</span>
                 </a>
               </li>
             }
@@ -103,116 +81,78 @@
       </div>
     </section>
 
-    <!-- Conversion -->
-    <section class="card" aria-labelledby="conversion-title">
-      <div class="card-header">
-        <h2 id="conversion-title" class="card-title">Conversion rate</h2>
-      </div>
-      <div class="flex items-center gap-5 p-4">
-        @if (stats(); as stats) {
-          <app-conversion-ring [value]="stats.conversionRate" caption="won / closed" [size]="116" />
-          <div class="min-w-0 max-w-60 flex-1 text-[12.5px]">
-            <p class="flex items-center justify-between gap-4"><span class="text-zinc-500">Won</span><span class="tabular font-medium text-emerald-700">{{ stats.wonLeads }}</span></p>
-            <p class="mt-1.5 flex items-center justify-between gap-4"><span class="text-zinc-500">Lost</span><span class="tabular font-medium text-rose-700/90">{{ stats.lostLeads }}</span></p>
-            <p class="mt-1.5 flex items-center justify-between gap-4"><span class="text-zinc-500">Still open</span><span class="tabular font-medium text-zinc-700">{{ stats.newLeads + stats.inProgressLeads }}</span></p>
-            <p class="mt-3 text-[11.5px] leading-relaxed text-zinc-500">Won ÷ (won + lost). Open leads are not counted.</p>
-          </div>
-        } @else {
-          <div class="skeleton size-[116px] rounded-full"></div>
-          <div class="flex-1 space-y-2"><div class="skeleton h-3 w-full"></div><div class="skeleton h-3 w-4/5"></div><div class="skeleton h-3 w-3/5"></div></div>
-        }
-      </div>
-    </section>
-  </div>
-
-  <div class="mt-4 grid gap-4 lg:grid-cols-5">
     <!-- Needs attention -->
-    <section class="card lg:col-span-2" aria-labelledby="attention-title">
-      <div class="card-header">
+    <section class="card lg:col-span-3" aria-labelledby="attention-title">
+      <!-- On a narrow phone the counts move to a line under the title instead of squeezing it. -->
+      <div class="card-header flex-wrap gap-y-0.5">
         <h2 id="attention-title" class="card-title">Needs attention</h2>
-        <a routerLink="/leads" [queryParams]="{ overdue: true }" class="link text-[12px]">View overdue</a>
+        @if (stats(); as stats) {
+          <p class="flex flex-wrap gap-x-1 text-[12px] max-sm:-ml-1.5">
+            <a routerLink="/leads" [queryParams]="{ overdue: true }" class="inline-flex h-6 items-center gap-1 rounded px-1.5 text-stone-500 hover:bg-stone-50 hover:text-stone-900">
+              <span class="tabular font-medium" [class]="stats.overdueFollowUps > 0 ? 'text-red-700' : 'text-stone-900'">{{ stats.overdueFollowUps }}</span> overdue
+            </a>
+            <a routerLink="/leads" [queryParams]="{ duplicates: true }" class="inline-flex h-6 items-center gap-1 rounded px-1.5 text-stone-500 hover:bg-stone-50 hover:text-stone-900">
+              <span class="tabular font-medium text-stone-900">{{ stats.possibleDuplicates }}</span> duplicates
+            </a>
+            <a routerLink="/leads" [queryParams]="{ unassigned: true }" class="inline-flex h-6 items-center gap-1 rounded px-1.5 text-stone-500 hover:bg-stone-50 hover:text-stone-900">
+              <span class="tabular font-medium text-stone-900">{{ stats.unassignedLeads }}</span> unassigned
+            </a>
+          </p>
+        }
       </div>
 
       @if (s.status === 'loading') {
-        <div class="space-y-3 p-4">
+        <div class="space-y-2.5 px-4 py-3">
           @for (row of [1, 2, 3, 4]; track row) {
-            <div class="skeleton h-9 w-full"></div>
+            <div class="skeleton h-5 w-full"></div>
           }
         </div>
-      } @else if (stats(); as stats) {
-        <ul class="grid grid-cols-3 divide-x divide-zinc-100 border-b border-zinc-100">
-          <li>
-            <a routerLink="/leads" [queryParams]="{ overdue: true }" class="block px-4 py-3 hover:bg-zinc-50">
-              <span class="flex items-center gap-1.5 text-[12px] text-zinc-500"><lucide-icon [img]="icons.overdue" [size]="13" class="text-red-600" />Overdue</span>
-              <span class="tabular mt-1 block text-lg font-semibold" [class]="stats.overdueFollowUps > 0 ? 'text-red-700' : 'text-zinc-900'">{{ stats.overdueFollowUps }}</span>
-            </a>
-          </li>
-          <li>
-            <a routerLink="/leads" [queryParams]="{ duplicates: true }" class="block px-4 py-3 hover:bg-zinc-50">
-              <span class="flex items-center gap-1.5 text-[12px] text-zinc-500"><lucide-icon [img]="icons.duplicate" [size]="13" class="text-violet-600" />Duplicates</span>
-              <span class="tabular mt-1 block text-lg font-semibold text-zinc-900">{{ stats.possibleDuplicates }}</span>
-            </a>
-          </li>
-          <li>
-            <a routerLink="/leads" [queryParams]="{ unassigned: true }" class="block px-4 py-3 hover:bg-zinc-50">
-              <span class="flex items-center gap-1.5 text-[12px] text-zinc-500"><lucide-icon [img]="icons.unassigned" [size]="13" />Unassigned</span>
-              <span class="tabular mt-1 block text-lg font-semibold text-zinc-900">{{ stats.unassignedLeads }}</span>
-            </a>
-          </li>
+      } @else if (s.status === 'loaded' && s.data.overdueLeads.length > 0) {
+        <p class="px-4 pt-2.5 pb-1 text-[12px] text-stone-500">Most overdue follow-ups</p>
+        <ul class="px-2 pb-2">
+          @for (lead of s.data.overdueLeads; track lead.id) {
+            <li>
+              <a [routerLink]="['/leads', lead.id]" class="flex h-9 items-center gap-3 rounded px-2 hover:bg-stone-50">
+                <span class="min-w-0 flex-1 truncate font-medium text-stone-900">{{ lead.fullName }}</span>
+                <span class="hidden w-32 truncate text-stone-500 sm:block">{{ lead.advisorName ?? 'Unassigned' }}</span>
+                <span class="tabular w-16 text-right text-stone-700">{{ lead.value | currency: 'EUR' : 'symbol' : '1.0-0' }}</span>
+                @if (lead.nextFollowUpAt; as followUp) {
+                  <span class="w-24 text-right text-[12px] text-red-700">{{ relative(followUp) }}</span>
+                }
+              </a>
+            </li>
+          }
         </ul>
-
-        @if (s.status === 'loaded' && s.data.overdueLeads.length > 0) {
-          <p class="px-4 pt-3 text-[11.5px] font-medium tracking-wide text-zinc-500 uppercase">Most overdue follow-ups</p>
-          <ul class="divide-y divide-zinc-100 pb-1">
-            @for (lead of s.data.overdueLeads; track lead.id) {
-              <li>
-                <a [routerLink]="['/leads', lead.id]" class="flex items-center gap-3 px-4 py-2.5 hover:bg-zinc-50">
-                  <div class="min-w-0 flex-1">
-                    <p class="truncate text-[13px] font-medium text-zinc-900">{{ lead.fullName }}</p>
-                    <p class="truncate text-[12px] text-zinc-500">{{ lead.advisorName ?? 'Unassigned' }}</p>
-                  </div>
-                  <div class="text-right">
-                    @if (lead.nextFollowUpAt; as followUp) {
-                      <p class="text-[12px] font-medium text-red-700">{{ relative(followUp) }}</p>
-                    }
-                    <p class="tabular text-[12px] text-zinc-500">{{ lead.value | currency: 'EUR' : 'symbol' : '1.0-0' }}</p>
-                  </div>
-                  <lucide-icon [img]="icons.chevron" [size]="15" class="text-zinc-300" />
-                </a>
-              </li>
-            }
-          </ul>
-        } @else {
-          <div class="flex items-center gap-2 px-4 py-5 text-[13px] text-zinc-500">
-            <lucide-icon [img]="icons.done" [size]="16" class="text-emerald-600" />
-            No overdue follow-ups. Every open lead is on schedule.
-          </div>
-        }
-      }
-    </section>
-
-    <!-- Advisor performance -->
-    <section class="card lg:col-span-3" aria-labelledby="advisors-title">
-      <div class="card-header">
-        <h2 id="advisors-title" class="card-title">Advisor performance</h2>
-        <a routerLink="/advisors" class="link text-[12px]">All advisors</a>
-      </div>
-      @if (s.status === 'loaded') {
-        <app-advisor-performance-table [rows]="s.data.performance" />
-        @if (s.data.stats.unassignedLeads > 0) {
-          <p class="border-t border-zinc-100 px-4 py-2.5 text-[12px] text-zinc-500">
-            {{ s.data.stats.unassignedLeads }} unassigned
-            {{ s.data.stats.unassignedLeads === 1 ? 'lead is' : 'leads are' }} not attributed to any advisor.
-            <a routerLink="/leads" [queryParams]="{ unassigned: true }" class="link">Assign</a>
-          </p>
-        }
       } @else {
-        <div class="space-y-3 p-4">
-          @for (row of [1, 2, 3]; track row) {
-            <div class="skeleton h-8 w-full"></div>
-          }
-        </div>
+        <p class="flex items-center gap-2 px-4 py-4 text-stone-600">
+          <lucide-icon [img]="icons.done" [size]="15" class="text-status-won" />
+          No overdue follow-ups. Every open lead is on schedule.
+        </p>
       }
     </section>
   </div>
+
+  <!-- Advisor performance -->
+  <section class="card mt-3" aria-labelledby="advisors-title">
+    <div class="card-header">
+      <h2 id="advisors-title" class="card-title">Advisor performance</h2>
+      <a routerLink="/advisors" class="link text-[12px]">All advisors</a>
+    </div>
+    @if (s.status === 'loaded') {
+      <app-advisor-performance-table [rows]="s.data.performance" />
+      @if (s.data.stats.unassignedLeads > 0) {
+        <p class="px-4 py-2 text-[12px] text-stone-500">
+          {{ s.data.stats.unassignedLeads }} unassigned
+          {{ s.data.stats.unassignedLeads === 1 ? 'lead is' : 'leads are' }} not attributed to any advisor.
+          <a routerLink="/leads" [queryParams]="{ unassigned: true }" class="link">Assign</a>
+        </p>
+      }
+    } @else {
+      <div class="space-y-2.5 px-4 py-3">
+        @for (row of [1, 2, 3]; track row) {
+          <div class="skeleton h-5 w-full"></div>
+        }
+      </div>
+    }
+  </section>
 }

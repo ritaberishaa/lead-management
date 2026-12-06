@@ -3,16 +3,15 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 @Component({
   selector: 'app-page-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between' },
+  host: { class: 'mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2' },
   template: `
     <div class="min-w-0">
-      <ng-content select="[breadcrumb]" />
-      <h1 class="truncate text-xl font-semibold tracking-tight text-zinc-900">{{ title() }}</h1>
+      <h1 class="truncate text-[18px] font-semibold tracking-tight text-stone-900">{{ title() }}</h1>
       @if (description()) {
-        <p class="mt-1 text-[13px] text-zinc-500">{{ description() }}</p>
+        <p class="mt-0.5 text-[13px] text-stone-500">{{ description() }}</p>
       }
     </div>
-    <div class="flex shrink-0 items-center gap-2">
+    <div class="flex shrink-0 items-center gap-2 empty:hidden">
       <ng-content />
     </div>
   `,
