@@ -1,6 +1,8 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, InjectionToken } from '@angular/core';
 import { Observable, defer, delay, of } from 'rxjs';
 import {
+  CLOSED_LEAD_CANNOT_BECOME_NEW,
+  canTransitionLeadStatus,
   calculateAdvisorPerformance,
   calculateDashboardStats,
   calculatePriority,
@@ -14,26 +16,33 @@ import { Lead, LeadInput, LeadQuery, LeadView, PagedResult } from '../../models/
 import { ApiError } from '../api-error';
 import { CLOCK } from '../clock';
 import { LeadManagementApi } from '../lead-management-api';
-import { MOCK_ADVISORS, MOCK_LEADS } from './mock-data';
+import { MOCK_ADVISORS, MOCK_DEMO_LEADS, MOCK_LEADS } from './mock-data';
 import { queryLeads } from './mock-lead-query';
 
 /** Small artificial delay so loading states are visible, as with a real network. */
 export const MOCK_LATENCY_MS = 250;
+
+/** Tests can supply the five assignment rows; the app starts with all 25 examples. */
+export const MOCK_INITIAL_LEADS = new InjectionToken<readonly Lead[]>('MOCK_INITIAL_LEADS', {
+  providedIn: 'root',
+  factory: () => [...MOCK_LEADS, ...MOCK_DEMO_LEADS],
+});
 
 /** A stored mock lead: the assignment fields plus the concurrency version the API keeps. */
 type StoredLead = Lead & { version: number };
 
 /**
  * In-browser implementation of the API contract. Data lives in memory for the session
- * (a page reload restores the assignment dataset). Computed fields are produced by the same
+ * (a page reload restores the assignment and demo dataset). Computed fields are produced by the same
  * business-rule functions the unit tests cover. Requests are checked in the same order and
- * with the same messages as the backend: 400 validation, then 404 unknown lead, then 409 stale version.
+ * with the same messages as the backend: 400 validation, then 404 unknown lead, then 409 stale
+ * version, followed by the state-dependent status transition check (400).
  */
 @Injectable()
 export class MockLeadManagementApi extends LeadManagementApi {
   private readonly now = inject(CLOCK);
   private readonly advisors: Advisor[] = MOCK_ADVISORS.map((advisor) => ({ ...advisor }));
-  private leads: StoredLead[] = MOCK_LEADS.map((lead) => ({ ...lead, version: 1 }));
+  private leads: StoredLead[] = inject(MOCK_INITIAL_LEADS).map((lead) => ({ ...lead, version: 1 }));
 
   getDashboardStats(): Observable<DashboardStats> {
     return this.respond(() => calculateDashboardStats(this.leads, this.now()));
@@ -68,6 +77,9 @@ export class MockLeadManagementApi extends LeadManagementApi {
       }
       if (existing.version !== version) {
         throw versionConflict(id, version, existing.version);
+      }
+      if (!canTransitionLeadStatus(existing.status, input.status)) {
+        throwIfInvalid({ status: [CLOSED_LEAD_CANNOT_BECOME_NEW] });
       }
       // id and createdAt are kept: the client cannot change them.
       this.leads = this.leads.map((lead) =>

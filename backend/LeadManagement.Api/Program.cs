@@ -1,9 +1,10 @@
 using FluentValidation;
 using LeadManagement.Api.ErrorHandling;
 using LeadManagement.Api.HealthChecks;
+using LeadManagement.Api.Hosting;
+using LeadManagement.Api.OpenApi;
 using LeadManagement.Api.Serialization;
 using LeadManagement.Infrastructure;
-using LeadManagement.Infrastructure.Persistence;
 using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -30,6 +31,8 @@ builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
 builder.Services.AddOpenApi(options =>
 {
+    options.AddDocumentTransformer<HealthCheckOpenApiDocumentTransformer>();
+    options.AddDocumentTransformer<RequestContractDocumentTransformer>();
     options.AddDocumentTransformer((document, _, _) =>
     {
         document.Info.Title = "Lead Management API";
@@ -55,6 +58,7 @@ builder.Services.AddOpenApi(options =>
 // The clock is a dependency: tests replace it with a FakeTimeProvider.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddHostedService<DatabaseInitializationService>();
 
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 
@@ -66,9 +70,6 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .WithExposedHeaders("Location")));
 
 var app = builder.Build();
-
-// Creates the database, applies migrations and seeds the assignment data on first run.
-await app.Services.InitializeDatabaseAsync();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages(); // empty 4xx/5xx responses (e.g. unknown routes) also get a ProblemDetails body
@@ -86,7 +87,7 @@ app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();
 app.MapHealthChecks("/health");
 
-app.Run();
+await app.RunAsync();
 
 /// <summary>Exposed so integration tests can start the API with WebApplicationFactory.</summary>
 public partial class Program;

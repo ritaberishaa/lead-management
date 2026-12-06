@@ -105,6 +105,23 @@ Content-Type: application/json
   "version": 1
 }
 
+### Closed lead cannot return to New -> 400 with an error on status (no data or version changes)
+# Seed lead 4 is Lost. Reopen it as in_progress instead of resetting it to new.
+PUT {{baseUrl}}/api/leads/4
+Content-Type: application/json
+
+{
+  "fullName": "Mentor Shala",
+  "email": "mentor@email.com",
+  "phone": "+383 45 999 111",
+  "source": "referral",
+  "status": "new",
+  "advisorId": 3,
+  "nextFollowUpAt": null,
+  "value": 900,
+  "version": 1
+}
+
 ### Date without a UTC offset -> 400 (the server would otherwise have to guess the time zone)
 POST {{baseUrl}}/api/leads
 Content-Type: application/json

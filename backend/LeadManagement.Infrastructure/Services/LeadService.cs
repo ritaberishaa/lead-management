@@ -1,6 +1,7 @@
 using LeadManagement.Core.Abstractions;
 using LeadManagement.Core.Contracts;
 using LeadManagement.Core.Entities;
+using LeadManagement.Core.Rules;
 using LeadManagement.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -86,6 +87,11 @@ public sealed class LeadService(
                 "Rejected update of lead {LeadId}: client version {ExpectedVersion}, current version {CurrentVersion}.",
                 id, expectedVersion, lead.Version);
             return new UpdateLeadResult.VersionConflict(lead.Version);
+        }
+
+        if (!LeadStatusTransitionRules.CanTransition(lead.Status, input.Status))
+        {
+            return new UpdateLeadResult.InvalidStatusTransition(LeadStatusTransitionRules.ClosedLeadCannotBecomeNew);
         }
 
         Apply(input, lead);

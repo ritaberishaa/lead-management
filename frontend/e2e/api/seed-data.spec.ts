@@ -2,29 +2,29 @@ import { expect, test } from '@playwright/test';
 import { rowNames } from '../support/leads';
 
 /**
- * Read-only checks against the five seeded assignment leads. This project runs before the
+ * Read-only checks against the five assignment leads plus twenty demo leads. This project runs before the
  * journeys (which add leads), on a database created fresh for this run.
  */
 
-test('the dashboard shows the statistics of the assignment dataset', async ({ page }) => {
+test('the dashboard shows the statistics of the assignment and demo dataset', async ({ page }) => {
   await page.goto('/');
 
   await expect(page).toHaveURL(/\/dashboard$/);
   const figures = page.getByRole('region', { name: 'Key figures' });
-  await expect(figures.getByRole('link', { name: /^Total leads 5 / })).toBeVisible();
-  await expect(figures.getByRole('link', { name: /^New 1 / })).toBeVisible();
-  await expect(figures.getByRole('link', { name: /^In progress 2 / })).toBeVisible();
-  await expect(figures.getByRole('link', { name: /^Won 1 / })).toBeVisible();
-  await expect(figures.getByRole('link', { name: /^Lost 1 / })).toBeVisible();
-  await expect(figures.getByRole('link', { name: /^Overdue follow-ups 3 / })).toBeVisible();
+  await expect(figures.getByRole('link', { name: /^Total leads 25 / })).toBeVisible();
+  await expect(figures.getByRole('link', { name: /^New 6 / })).toBeVisible();
+  await expect(figures.getByRole('link', { name: /^In progress 7 / })).toBeVisible();
+  await expect(figures.getByRole('link', { name: /^Won 6 / })).toBeVisible();
+  await expect(figures.getByRole('link', { name: /^Lost 6 / })).toBeVisible();
+  await expect(figures.getByRole('link', { name: /^Overdue follow-ups 5 / })).toBeVisible();
   await expect(figures).toContainText('Conversion rate');
   await expect(figures).toContainText('50%');
-  await expect(figures).toContainText('1 won of 2 closed');
+  await expect(figures).toContainText('6 won of 12 closed');
 });
 
 test('search, filters and sorting narrow and order the list, and live in the URL', async ({ page }) => {
   await page.goto('/leads');
-  await expect(rowNames(page)).toHaveCount(5);
+  await expect(rowNames(page)).toHaveCount(20);
 
   await page.getByRole('searchbox', { name: /Search leads/ }).fill('luan');
   await expect(rowNames(page)).toHaveText(['Luan G.', 'Luan Gashi']);
@@ -33,7 +33,7 @@ test('search, filters and sorting narrow and order the list, and live in the URL
   await page.getByRole('searchbox', { name: /Search leads/ }).fill('');
   await page.getByLabel('Filter by status').selectOption({ label: 'In progress' });
   await page.getByLabel('Sort leads').selectOption({ label: 'Lowest value' });
-  await expect(rowNames(page)).toHaveText(['Arta Morina', 'Luan G.']);
+  await expect(rowNames(page)).toHaveText(['Petrit Halili', 'Fisnik Shala', 'Arta Morina', 'Nora Kelmendi', 'Era Morina', 'Luan G.', 'Alban Berisha']);
   await expect(page).toHaveURL(/status=in_progress/);
   await expect(page).toHaveURL(/sortBy=value&sortDirection=asc/);
 
@@ -42,7 +42,7 @@ test('search, filters and sorting narrow and order the list, and live in the URL
   await expect(rowNames(page)).toHaveText(['Arta Morina']);
 
   await page.getByRole('button', { name: 'Reset' }).click();
-  await expect(rowNames(page)).toHaveCount(5);
+  await expect(rowNames(page)).toHaveCount(20);
 });
 
 test('a phone number in another format finds the same lead', async ({ page }) => {
@@ -52,7 +52,7 @@ test('a phone number in another format finds the same lead', async ({ page }) =>
 });
 
 test('lead details show the computed fields and both warning badges', async ({ page }) => {
-  await page.goto('/leads');
+  await page.goto('/leads?search=luan');
   await rowNames(page).filter({ hasText: 'Luan G.' }).click();
 
   await expect(page).toHaveURL(/\/leads\/2$/);
@@ -64,30 +64,40 @@ test('lead details show the computed fields and both warning badges', async ({ p
 });
 
 test('a deep link with filters survives a reload and the back and forward buttons', async ({ page }) => {
-  const url = '/leads?status=in_progress&sortBy=value&sortDirection=asc';
+  const url = '/leads?search=luan&status=in_progress&sortBy=value&sortDirection=asc';
   await page.goto(url);
-  await expect(rowNames(page)).toHaveText(['Arta Morina', 'Luan G.']);
+  await expect(rowNames(page)).toHaveText(['Luan G.']);
 
   await page.reload();
-  await expect(rowNames(page)).toHaveText(['Arta Morina', 'Luan G.']);
+  await expect(rowNames(page)).toHaveText(['Luan G.']);
 
   await rowNames(page).first().click();
-  await expect(page).toHaveURL(/\/leads\/5$/);
+  await expect(page).toHaveURL(/\/leads\/2$/);
 
   await page.goBack();
   await expect(page).toHaveURL(url);
   await expect(page.getByLabel('Filter by status')).toHaveValue('in_progress');
-  await expect(rowNames(page)).toHaveText(['Arta Morina', 'Luan G.']);
+  await expect(rowNames(page)).toHaveText(['Luan G.']);
 
   await page.goForward();
-  await expect(page.getByRole('heading', { level: 1, name: 'Arta Morina' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Luan G.' })).toBeVisible();
 });
 
 test('a page number far past the end shows the last page instead of an error', async ({ page }) => {
   await page.goto('/leads?page=2147483647');
 
   await expect(rowNames(page)).toHaveCount(5);
-  await expect(page).toHaveURL(/\/leads$/); // corrected to page 1, the default, so the parameter is dropped
+  await expect(page).toHaveURL(/\/leads\?page=2$/); // corrected to the final page
+});
+
+test('the default seed spans two pages without adding or editing any leads', async ({ page }) => {
+  await page.goto('/leads');
+  await expect(rowNames(page)).toHaveCount(20);
+  await expect(page.getByText('Showing 1–20 of 25')).toBeVisible();
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await expect(rowNames(page)).toHaveText(['Arta Morina', 'Luan G.', 'Luan Gashi', 'Mentor Shala', 'Elira Berisha']);
+  await expect(page.getByText('Showing 21–25 of 25')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled();
 });
 
 test('advisor performance shows every advisor and leaves out unassigned leads', async ({ page }) => {

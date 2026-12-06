@@ -47,6 +47,13 @@ export function isClosed(status: LeadStatus): boolean {
   return status === 'won' || status === 'lost';
 }
 
+export const CLOSED_LEAD_CANNOT_BECOME_NEW = 'A closed lead cannot be moved back to New. Choose In progress to reopen it.';
+
+/** Mirrors the backend: closed leads may reopen as in_progress, but cannot return to new. */
+export function canTransitionLeadStatus(currentStatus: LeadStatus, requestedStatus: LeadStatus): boolean {
+  return requestedStatus !== 'new' || !isClosed(currentStatus);
+}
+
 /** Overdue = has a follow-up date earlier than now, and the lead is neither won nor lost. */
 export function isOverdue(lead: Pick<Lead, 'status' | 'nextFollowUpAt'>, now: Date): boolean {
   if (lead.nextFollowUpAt === null || isClosed(lead.status)) {

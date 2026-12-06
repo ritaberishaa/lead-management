@@ -3,18 +3,18 @@ import { kpiValue, rowNames, uniquePhone, uniqueToken } from '../support/leads';
 
 /**
  * The app built with the mock configuration: no backend at all. Data lives in the browser tab,
- * so every test starts from the assignment dataset (page.goto loads the app fresh).
+ * so every test starts from the assignment and demo dataset (page.goto loads the app fresh).
  */
 
-test('runs without a backend and shows the assignment dataset', async ({ page }) => {
+test('runs without a backend and shows the assignment and demo dataset', async ({ page }) => {
   const apiCalls: string[] = [];
   page.on('request', (request) => request.url().includes('/api/') && apiCalls.push(request.url()));
   await page.goto('/dashboard');
 
   await expect(page.getByText('Mock data', { exact: true }).first()).toBeVisible();
   const figures = page.getByRole('region', { name: 'Key figures' });
-  await expect(figures.getByRole('link', { name: /^Total leads 5 / })).toBeVisible();
-  await expect(figures.getByRole('link', { name: /^Overdue follow-ups 3 / })).toBeVisible();
+  await expect(figures.getByRole('link', { name: /^Total leads 25 / })).toBeVisible();
+  await expect(figures.getByRole('link', { name: /^Overdue follow-ups 5 / })).toBeVisible();
 
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Leads' }).click();
   await page.getByRole('searchbox', { name: /Search leads/ }).fill('044 123 456');
@@ -41,8 +41,8 @@ test('creates and edits leads in memory; a reload restores the dataset', async (
 
   // In-app navigation keeps the in-memory data.
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Overview' }).click();
-  await expect.poll(() => kpiValue(page, 'Total leads')).toBe(6);
+  await expect.poll(() => kpiValue(page, 'Total leads')).toBe(26);
 
   await page.reload();
-  await expect.poll(() => kpiValue(page, 'Total leads')).toBe(5);
+  await expect.poll(() => kpiValue(page, 'Total leads')).toBe(25);
 });

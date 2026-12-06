@@ -110,6 +110,25 @@ describe('LeadDetailPage', () => {
   };
   const button = (text: string) => [...page().querySelectorAll('button')].find((element) => element.textContent!.includes(text))!;
 
+  it.each(['won', 'lost'] as const)('prevents %s from returning to New until a reopen has been saved', async (status) => {
+    await harness.navigateByUrl('/leads/4', LeadDetailPage);
+    api.leadRequests[0].next(mentor({ status }));
+    await render();
+    const newOption = () => [...page().querySelector<HTMLSelectElement>('#status')!.options]
+      .find((option) => option.textContent!.trim() === 'New')!;
+
+    expect(newOption().disabled).toBe(true);
+    expect(pageText()).toContain('Closed leads can reopen as In progress');
+    select('status', 'In progress');
+    await render();
+    expect(newOption().disabled).toBe(true); // the stored lead is still closed
+    await submit();
+    expect(api.saves[0].input.status).toBe('in_progress');
+    api.saves[0].response.next(mentor({ status: 'in_progress', version: 2 }));
+    await render();
+    expect(newOption().disabled).toBe(false);
+  });
+
   it('sends the version it loaded, and shows a 409 conflict with a way to load the latest version', async () => {
     await harness.navigateByUrl('/leads/4', LeadDetailPage);
     api.leadRequests[0].next(mentor());

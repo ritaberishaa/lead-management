@@ -5,7 +5,7 @@ import { join } from 'node:path';
 /**
  * End-to-end tests against the real stack:
  * - the .NET API on its own port with a NEW SQLite database file, created and seeded with the five
- *   assignment leads on start-up (so a run never depends on data left by an earlier run);
+ *   assignment leads plus twenty demo leads on start-up (so a run never depends on data left by an earlier run);
  * - the Angular app in API mode, proxied to that API;
  * - the Angular app in mock mode.
  * The ports differ from the normal development ports, so a running dev setup is never touched.

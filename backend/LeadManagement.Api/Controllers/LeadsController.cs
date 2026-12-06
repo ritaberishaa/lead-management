@@ -73,6 +73,7 @@ public sealed class LeadsController(
     /// <remarks>
     /// Replaces all editable fields. id and createdAt cannot be changed. Send the version from the
     /// last GET: if the lead was saved again since then, nothing is changed and 409 is returned.
+    /// Won and Lost leads cannot return to New; this returns 400 with an error on status.
     /// </remarks>
     [HttpPut("{id:int}")]
     [ProducesResponseType<LeadResponse>(StatusCodes.Status200OK, "application/json")]
@@ -95,6 +96,7 @@ public sealed class LeadsController(
         {
             UpdateLeadResult.Updated updated => Ok(updated.Lead),
             UpdateLeadResult.NotFound => LeadNotFound(id),
+            UpdateLeadResult.InvalidStatusTransition invalid => InvalidStatusTransition(invalid.Message),
             UpdateLeadResult.VersionConflict conflict => Problem(
                 statusCode: StatusCodes.Status409Conflict,
                 title: "The lead was changed by someone else.",
@@ -106,4 +108,10 @@ public sealed class LeadsController(
 
     private ObjectResult LeadNotFound(int id) =>
         Problem(statusCode: StatusCodes.Status404NotFound, title: "Lead not found.", detail: $"No lead exists with id {id}.");
+
+    private ActionResult InvalidStatusTransition(string message)
+    {
+        ModelState.AddModelError("status", message);
+        return ValidationProblem(ModelState);
+    }
 }

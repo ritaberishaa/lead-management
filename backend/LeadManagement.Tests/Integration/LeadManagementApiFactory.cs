@@ -33,6 +33,9 @@ public sealed class LeadManagementApiFactory : WebApplicationFactory<Program>
 
     public FakeTimeProvider Clock { get; } = new(AssignmentDate);
 
+    // Most contract tests verify the original five rows; demo-data tests opt in explicitly.
+    public bool IncludeDemoLeads { get; init; }
+
     public async Task UseDbContextAsync(Func<LeadManagementDbContext, Task> action)
     {
         await using var scope = Services.CreateAsyncScope();
@@ -43,6 +46,7 @@ public sealed class LeadManagementApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:LeadManagement", _connectionString);
+        builder.UseSetting("Seed:IncludeDemoLeads", IncludeDemoLeads.ToString());
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<TimeProvider>();

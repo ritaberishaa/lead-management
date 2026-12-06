@@ -5,6 +5,7 @@ import {
   calculateConversionRate,
   calculateDashboardStats,
   calculatePriority,
+  canTransitionLeadStatus,
   findPossibleDuplicateIds,
   isOverdue,
   normalizeEmail,
@@ -13,6 +14,17 @@ import {
 
 /** The assignment's reference date. */
 const NOW = new Date('2026-12-04T12:00:00Z');
+
+describe('canTransitionLeadStatus', () => {
+  it.each([
+    ['new', 'new', true], ['new', 'in_progress', true], ['new', 'won', true], ['new', 'lost', true],
+    ['in_progress', 'new', true], ['in_progress', 'in_progress', true], ['in_progress', 'won', true], ['in_progress', 'lost', true],
+    ['won', 'new', false], ['won', 'in_progress', true], ['won', 'won', true], ['won', 'lost', true],
+    ['lost', 'new', false], ['lost', 'in_progress', true], ['lost', 'won', true], ['lost', 'lost', true],
+  ] as const)('%s to %s is allowed: %s', (current, requested, allowed) => {
+    expect(canTransitionLeadStatus(current, requested)).toBe(allowed);
+  });
+});
 
 function lead(overrides: Partial<Lead>): Lead {
   return {

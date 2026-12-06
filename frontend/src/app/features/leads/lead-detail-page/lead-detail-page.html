@@ -94,11 +94,14 @@
         <div class="grid gap-x-4 gap-y-5 p-4 sm:grid-cols-2 sm:p-5">
           <div>
             <label for="status" class="field-label">Status <span class="text-rose-600" aria-hidden="true">*</span></label>
-            <select id="status" class="input" formControlName="status" [attr.aria-invalid]="!!fieldError('status', 'Status')" aria-describedby="status-error">
+            <select id="status" class="input" formControlName="status" [attr.aria-invalid]="!!fieldError('status', 'Status')" [attr.aria-describedby]="canSelectNewStatus() ? 'status-error' : 'status-error status-hint'">
               @for (status of statuses; track status) {
-                <option [ngValue]="status">{{ statusLabels[status] }}</option>
+                <option [ngValue]="status" [disabled]="status === 'new' && !canSelectNewStatus()">{{ statusLabels[status] }}</option>
               }
             </select>
+            @if (!canSelectNewStatus()) {
+              <p id="status-hint" class="field-hint">Closed leads can reopen as In progress, but cannot return to New.</p>
+            }
             <ng-container [ngTemplateOutlet]="error" [ngTemplateOutletContext]="{ id: 'status-error', message: fieldError('status', 'Status') }" />
           </div>
           <div>

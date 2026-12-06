@@ -9,10 +9,11 @@ public static class DatabaseInitializer
     private const string NormalizedFullNameMigration = "AddSearchNameVersionAndCheckConstraints";
 
     /// <summary>
-    /// Applies pending EF Core migrations, then seeds the assignment dataset if the database
+    /// Applies pending EF Core migrations, then seeds the assignment dataset and optional demo leads if the database
     /// has no advisors yet (i.e. on first run only; existing data is never overwritten).
     /// </summary>
-    public static async Task InitializeDatabaseAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
+    public static async Task InitializeDatabaseAsync(this IServiceProvider services, CancellationToken cancellationToken,
+        bool includeDemoLeads = true)
     {
         await using var scope = services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<LeadManagementDbContext>();
@@ -33,9 +34,13 @@ public static class DatabaseInitializer
 
         dbContext.Advisors.AddRange(SeedData.CreateAdvisors());
         dbContext.Leads.AddRange(SeedData.CreateLeads());
+        if (includeDemoLeads)
+        {
+            dbContext.Leads.AddRange(SeedData.CreateDemoLeads());
+        }
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        logger.LogInformation("Seeded the database with the initial advisors and leads.");
+        logger.LogInformation("Seeded the database with 3 advisors and {LeadCount} leads.", includeDemoLeads ? 25 : 5);
     }
 
     /// <summary>

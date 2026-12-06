@@ -135,6 +135,35 @@ test('editing a lead saves it, keeps an unchanged follow-up exactly, and convert
   expect(new Date(saved.nextFollowUpAt!).toISOString()).toBe('2030-06-01T08:00:00.000Z');
 });
 
+for (const status of ['won', 'lost'] as const) {
+  test(`a ${status} lead cannot return to New and can reopen as In progress`, async ({ page, request }) => {
+    const lead = await createLead(request, { status });
+    const before = await getLead(request, lead.id);
+    const rejected = await request.put(`/api/leads/${lead.id}`, {
+      data: { ...before, status: 'new', fullName: 'This edit must not be saved' },
+    });
+    expect(rejected.status()).toBe(400);
+    expect((await rejected.json()).errors).toEqual({
+      status: ['A closed lead cannot be moved back to New. Choose In progress to reopen it.'],
+    });
+    expect(await getLead(request, lead.id)).toEqual(before);
+
+    await page.goto(`/leads/${lead.id}`);
+    const statusSelect = page.getByRole('combobox', { name: 'Status', exact: true });
+    const newOption = statusSelect.getByRole('option', { name: 'New', exact: true });
+    await expect(newOption).toBeDisabled();
+    await expect(page.getByText('Closed leads can reopen as In progress')).toBeVisible();
+    await statusSelect.selectOption({ label: 'In progress' });
+    await expect(newOption).toBeDisabled();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('status')).toContainText('Lead saved');
+    await expect(newOption).toBeEnabled();
+    expect(await getLead(request, lead.id)).toMatchObject({
+      status: 'in_progress', version: before.version + 1, fullName: before.fullName,
+    });
+  });
+}
+
 test('a save based on an outdated version is rejected, and the latest version can be loaded', async ({ page, context, request }) => {
   const lead = await createLead(request);
   const other = await context.newPage();

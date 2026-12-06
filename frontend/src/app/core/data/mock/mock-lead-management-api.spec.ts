@@ -4,7 +4,8 @@ import { MAX_INT32 } from '../../business/lead-validation';
 import { DEFAULT_LEAD_QUERY, LeadInput, LeadQuery } from '../../models/lead.model';
 import { ApiError } from '../api-error';
 import { CLOCK } from '../clock';
-import { MockLeadManagementApi } from './mock-lead-management-api';
+import { MOCK_LEADS } from './mock-data';
+import { MOCK_INITIAL_LEADS, MockLeadManagementApi } from './mock-lead-management-api';
 
 /**
  * The mock data source must behave like the real API, so these expectations are the same ones
@@ -15,7 +16,8 @@ describe('MockLeadManagementApi', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [MockLeadManagementApi, { provide: CLOCK, useValue: () => new Date('2026-12-04T12:00:00Z') }],
+      providers: [MockLeadManagementApi, { provide: CLOCK, useValue: () => new Date('2026-12-04T12:00:00Z') },
+        { provide: MOCK_INITIAL_LEADS, useValue: MOCK_LEADS }],
     });
     api = TestBed.inject(MockLeadManagementApi);
   });
@@ -144,6 +146,27 @@ describe('MockLeadManagementApi', () => {
 
   const failure = async (request: Observable<unknown>) => (await firstValueFrom(request).catch((caught: unknown) => caught)) as ApiError;
 
+  it.each([3, 4])('rejects resetting closed lead %i to new without changing any data', async (id) => {
+    const before = await firstValueFrom(api.getLead(id));
+    const statsBefore = await firstValueFrom(api.getDashboardStats());
+    const error = await failure(api.updateLead(id, { ...before, status: 'new', fullName: 'Must not be saved', value: 1234 }, before.version));
+
+    expect(error.status).toBe(400);
+    expect(error.fieldErrors).toEqual({ status: ['A closed lead cannot be moved back to New. Choose In progress to reopen it.'] });
+    expect(await firstValueFrom(api.getLead(id))).toEqual(before);
+    expect(await firstValueFrom(api.getDashboardStats())).toEqual(statsBefore);
+  });
+
+  it.each([3, 4])('allows editing closed lead %i and reopening it as in progress', async (id) => {
+    const before = await firstValueFrom(api.getLead(id));
+    const edited = await firstValueFrom(api.updateLead(id, { ...before, fullName: before.fullName + ' edited' }, before.version));
+    const reopened = await firstValueFrom(api.updateLead(id, { ...edited, status: 'in_progress' }, edited.version));
+
+    expect(edited.status).toBe(before.status);
+    expect(reopened.status).toBe('in_progress');
+    expect(reopened.version).toBe(before.version + 2);
+  });
+
   it('rejects an invalid body with one message per field, like the API (LeadWriteTests)', async () => {
     const invalid = { fullName: 'Al', email: 'not-an-email', phone: '12-34', advisorId: 99, value: -5 } as unknown as LeadInput;
 
@@ -235,6 +258,40 @@ describe('MockLeadManagementApi', () => {
       ['Arben Krasniqi', 2, 0, 0, 0, 0],
       ['Blerta Gashi', 1, 1, 0, 100, 7200],
       ['Dardan Berisha', 1, 0, 1, 0, 0],
+    ]);
+  });
+});
+
+describe('MockLeadManagementApi with default demo data', () => {
+  let api: MockLeadManagementApi;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [MockLeadManagementApi, { provide: CLOCK, useValue: () => new Date('2026-12-04T12:00:00Z') }],
+    });
+    api = TestBed.inject(MockLeadManagementApi);
+  });
+
+  it('starts with 25 leads, two default pages and the original five on the second page', async () => {
+    const first = await firstValueFrom(api.getLeads(DEFAULT_LEAD_QUERY));
+    const second = await firstValueFrom(api.getLeads({ ...DEFAULT_LEAD_QUERY, page: 2 }));
+    expect(first.items).toHaveLength(20);
+    expect(first.totalCount).toBe(25);
+    expect(first.totalPages).toBe(2);
+    expect(second.items.map((lead) => lead.id)).toEqual([5, 2, 1, 4, 3]);
+    expect((await firstValueFrom(api.getLead(6))).priority).toBe('high');
+    expect((await firstValueFrom(api.getLead(16))).isOverdue).toBe(false);
+  });
+
+  it('matches the expanded API dashboard and advisor aggregates', async () => {
+    expect(await firstValueFrom(api.getDashboardStats())).toEqual({
+      totalLeads: 25, newLeads: 6, inProgressLeads: 7, wonLeads: 6, lostLeads: 6,
+      overdueFollowUps: 5, conversionRate: 50, possibleDuplicates: 2, unassignedLeads: 5,
+    });
+    expect(await firstValueFrom(api.getAdvisorPerformance())).toEqual([
+      { advisorId: 1, advisorName: 'Arben Krasniqi', totalLeads: 9, wonLeads: 2, lostLeads: 2, conversionRate: 50, wonValue: 12000 },
+      { advisorId: 2, advisorName: 'Blerta Gashi', totalLeads: 4, wonLeads: 2, lostLeads: 0, conversionRate: 100, wonValue: 12200 },
+      { advisorId: 3, advisorName: 'Dardan Berisha', totalLeads: 7, wonLeads: 1, lostLeads: 3, conversionRate: 25, wonValue: 1000 },
     ]);
   });
 });

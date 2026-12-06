@@ -49,7 +49,7 @@ public sealed class MigrationUpgradeTests : IAsyncLifetime
                 """);
         }
 
-        await _services.InitializeDatabaseAsync();
+        await _services.InitializeDatabaseAsync(CancellationToken.None);
 
         await using (var scope = _services.CreateAsyncScope())
         {

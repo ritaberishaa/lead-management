@@ -10,6 +10,7 @@ import { CLOCK } from '../../../core/data/clock';
 import { LeadManagementApi } from '../../../core/data/lead-management-api';
 import { LoadState, toLoadState } from '../../../core/data/load-state';
 import { LEAD_CONSTRAINTS, MAX_INT32 } from '../../../core/business/lead-validation';
+import { canTransitionLeadStatus } from '../../../core/business/lead-rules';
 import { Advisor } from '../../../core/models/advisor.model';
 import {
   LEAD_SOURCES,
@@ -82,6 +83,10 @@ export class LeadDetailPage implements HasUnsavedChanges {
   protected readonly loadState = signal<LoadState<LeadView | null>>({ status: 'loading' });
   /** The lead as last returned by the server: the source of the computed fields shown in "Insights". */
   protected readonly lead = signal<LeadView | null>(null);
+  protected readonly canSelectNewStatus = computed(() => {
+    const saved = this.lead();
+    return saved === null || canTransitionLeadStatus(saved.status, 'new');
+  });
   protected readonly saving = signal(false);
   protected readonly saveError = signal<ApiError | null>(null);
 
