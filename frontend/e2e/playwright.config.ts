@@ -13,17 +13,19 @@ import { join } from 'node:path';
 const API_PORT = 5180;
 const APP_PORT = 4280;
 const MOCK_PORT = 4281;
+const frontendDir = join(__dirname, '..');
 const database = join(tmpdir(), 'leadline-e2e.db');
 const isCI = !!process.env['CI'];
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '.',
+  outputDir: join(frontendDir, 'test-results'),
   // One worker, in file order: the journeys add leads, and the dashboard checks compare counts.
   fullyParallel: false,
   workers: 1,
   forbidOnly: isCI,
   retries: 0,
-  reporter: isCI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  reporter: isCI ? [['list'], ['html', { open: 'never', outputFolder: join(frontendDir, 'playwright-report') }]] : 'list',
   timeout: 30_000,
   expect: { timeout: 10_000 },
   use: {
@@ -49,6 +51,7 @@ export default defineConfig({
   ],
   webServer: [
     {
+      cwd: frontendDir,
       command: `node e2e/support/delete-database.mjs "${database}" && dotnet run --project ../backend/LeadManagement.Api --no-launch-profile`,
       url: `http://localhost:${API_PORT}/health`,
       env: {
@@ -62,6 +65,7 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
+      cwd: frontendDir,
       command: `npx ng serve --port ${APP_PORT} --proxy-config e2e/support/proxy.e2e.json`,
       url: `http://localhost:${APP_PORT}`,
       env: { NG_CLI_ANALYTICS: 'false' },
@@ -69,6 +73,7 @@ export default defineConfig({
       timeout: 240_000,
     },
     {
+      cwd: frontendDir,
       command: `npx ng serve --configuration mock --port ${MOCK_PORT}`,
       url: `http://localhost:${MOCK_PORT}`,
       env: { NG_CLI_ANALYTICS: 'false' },

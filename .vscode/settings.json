@@ -1,0 +1,15 @@
+{
+  "files.exclude": {
+    "**/node_modules": true,
+    "**/.angular": true,
+    "**/dist": true,
+    "**/out-tsc": true,
+    "**/test-results": true,
+    "**/playwright-report": true,
+    "**/blob-report": true,
+    "**/coverage": true,
+    "**/bin": true,
+    "**/obj": true,
+    "**/TestResults": true
+  }
+}

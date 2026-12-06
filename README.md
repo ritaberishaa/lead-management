@@ -172,6 +172,8 @@ The first run needs a browser for Playwright: `npx playwright install chromium`.
 
 ```
 lead-management/
+├── .editorconfig / .prettierrc         Shared editor and formatting conventions
+├── .vscode/                           Workspace settings and extension recommendations
 ├── .gitignore                         Shared ignore rules for backend, frontend and local files
 ├── README.md                          Setup, architecture, API reference and project decisions
 ├── backend/
@@ -185,7 +187,7 @@ lead-management/
 │   ├── shared/        presentational UI components and formatting helpers
 │   ├── layout/        app shell: top bar with the main navigation
 │   └── features/      dashboard, leads (list + lead dialog), advisors
-├── frontend/e2e/      Playwright end-to-end tests: seed data, journeys, accessibility, mock mode
+├── frontend/e2e/      Playwright configuration and tests: seed data, journeys, accessibility, mock mode
 └── docs/screenshots/
 ```
 
@@ -194,6 +196,8 @@ lead-management/
 **Frontend structure.** Feature folders with lazy-loaded routes. Standalone components use `OnPush` change detection, strict TypeScript and Angular's modern control flow (`@if`, `@for`, `@switch`). Components read data through the `LeadManagementApi` service. Page state lives in Signals, requests are RxJS streams, and the leads list keeps its search, filters, sorting and page in the URL.
 
 The repository uses one root `.gitignore` and this README for both applications. Runtime settings stay with the application they configure; TypeScript keeps separate configurations for the app, unit tests and end-to-end tests.
+
+Editor and formatting settings live at the repository root. Open this root folder in VS Code to use the shared settings: generated folders (`node_modules`, `.angular`, `dist`, test reports, `bin` and `obj`) are hidden from Explorer through `.vscode/settings.json`. These folders are recreated by installs, builds and tests, and are excluded from Git. The Playwright configuration lives beside its tests in `frontend/e2e/playwright.config.ts`; `npm run e2e` selects it automatically.
 
 ## Technical decisions
 

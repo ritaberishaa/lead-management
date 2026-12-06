@@ -9,6 +9,7 @@ Thumbs.db
 .history/
 **/.vscode/*
 !**/.vscode/extensions.json
+!/.vscode/settings.json
 
 # .NET build and test output
 bin/
