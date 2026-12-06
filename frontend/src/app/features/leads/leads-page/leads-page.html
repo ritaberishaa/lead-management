@@ -24,7 +24,7 @@
         aria-label="Search leads by name, email or phone"
         maxlength="100"
         [value]="searchText()"
-        (input)="searchText.set($any($event.target).value)"
+        #searchInput (input)="searchText.set(searchInput.value)"
         (keydown.escape)="clearSearch()"
       />
       @if (searchText()) {
@@ -48,19 +48,19 @@
     </button>
 
     <div id="lead-filters" class="grid w-full grid-cols-2 gap-2 md:order-last md:flex md:flex-wrap md:items-center" [class.hidden]="!filtersOpen()">
-      <select class="input input-sm md:w-auto md:min-w-36" aria-label="Filter by status" (change)="onStatusChange($any($event.target).value)">
+      <select class="input input-sm md:w-auto md:min-w-36" aria-label="Filter by status" #statusSelect (change)="onStatusChange(statusSelect.value)">
         <option value="" [selected]="!query().status">All statuses</option>
         @for (status of statuses; track status) {
           <option [value]="status" [selected]="query().status === status">{{ statusLabels[status] }}</option>
         }
       </select>
-      <select class="input input-sm md:w-auto md:min-w-36" aria-label="Filter by source" (change)="onSourceChange($any($event.target).value)">
+      <select class="input input-sm md:w-auto md:min-w-36" aria-label="Filter by source" #sourceSelect (change)="onSourceChange(sourceSelect.value)">
         <option value="" [selected]="!query().source">All sources</option>
         @for (source of sources; track source) {
           <option [value]="source" [selected]="query().source === source">{{ sourceLabels[source] }}</option>
         }
       </select>
-      <select class="input input-sm md:w-auto md:min-w-40" aria-label="Filter by advisor" (change)="onAdvisorChange($any($event.target).value)">
+      <select class="input input-sm md:w-auto md:min-w-40" aria-label="Filter by advisor" #advisorSelect (change)="onAdvisorChange(advisorSelect.value)">
         <option value="" [selected]="advisorFilterValue() === ''">All advisors</option>
         <option value="unassigned" [selected]="advisorFilterValue() === 'unassigned'">Unassigned</option>
         @for (advisor of advisorOptions(); track advisor.id) {
@@ -104,7 +104,7 @@
           Reset
         </button>
       }
-      <select class="input input-sm flex-1 md:w-auto md:flex-none" aria-label="Sort leads" (change)="onSortChange($any($event.target).value)">
+      <select class="input input-sm flex-1 md:w-auto md:flex-none" aria-label="Sort leads" #sortSelect (change)="onSortChange(sortSelect.value)">
         @for (option of sortOptions; track option.value) {
           <option [value]="option.value" [selected]="sortValue() === option.value">{{ option.label }}</option>
         }
@@ -114,7 +114,8 @@
 
   <!-- Results -->
   <div class="relative">
-    @if (loading() && result()) {
+    @let paged = result();
+    @if (loading() && paged) {
       <!-- Refreshing: keep the current rows visible and show a thin progress bar -->
       <div class="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-brand-100" role="progressbar" aria-label="Loading leads">
         <div class="h-full w-2/5 animate-progress bg-brand-600"></div>
@@ -123,7 +124,7 @@
 
     @if (error(); as error) {
       <app-error-state [error]="error" context="leads" (retry)="retry()" />
-    } @else if (!result()) {
+    } @else if (!paged) {
       <!-- First load: skeleton rows -->
       <div aria-busy="true" aria-label="Loading leads">
         @for (row of [1, 2, 3, 4, 5, 6]; track row) {
@@ -136,7 +137,7 @@
           </div>
         }
       </div>
-    } @else if (result()!.totalCount === 0) {
+    } @else if (paged.totalCount === 0) {
       @if (filtersActive()) {
         <app-empty-state title="No leads match your filters" description="Try a different search term or remove some filters." [icon]="icons.noResults">
           <button type="button" class="btn btn-secondary" (click)="resetFilters()">
@@ -155,8 +156,9 @@
     } @else {
       <div class="transition-opacity duration-150" [class.opacity-60]="loading()">
         <!--
-          Desktop table. The essential columns show from 1024px; phone, created date and source are added
-          as the card gets wider, so the table fits without horizontal scrolling at common laptop widths.
+          Desktop table (from 1024px). Every field of a lead is visible at every width: the phone sits
+          under the email in the first cell, and the source under the created date, so the table fits
+          common laptop widths without horizontal scrolling.
         -->
         <div class="hidden overflow-x-auto lg:block">
           <table class="w-full text-[13px]">
@@ -164,8 +166,6 @@
             <thead>
               <tr>
                 <th scope="col" class="table-th pl-4">Lead</th>
-                <th scope="col" class="table-th hidden min-[1440px]:table-cell">Phone</th>
-                <th scope="col" class="table-th hidden min-[1600px]:table-cell">Source</th>
                 <th scope="col" class="table-th">Status</th>
                 <th scope="col" class="table-th">Advisor</th>
                 <th scope="col" class="table-th text-right" [attr.aria-sort]="ariaSort('value')">
@@ -175,14 +175,14 @@
                 <th scope="col" class="table-th" [attr.aria-sort]="ariaSort('nextFollowUpAt')">
                   <ng-container [ngTemplateOutlet]="sortButton" [ngTemplateOutletContext]="{ field: 'nextFollowUpAt', label: 'Follow-up' }" />
                 </th>
-                <th scope="col" class="table-th hidden 2xl:table-cell" [attr.aria-sort]="ariaSort('createdAt')">
+                <th scope="col" class="table-th" [attr.aria-sort]="ariaSort('createdAt')">
                   <ng-container [ngTemplateOutlet]="sortButton" [ngTemplateOutletContext]="{ field: 'createdAt', label: 'Created' }" />
                 </th>
                 <th scope="col" class="table-th hidden w-10 pr-4 xl:table-cell"><span class="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              @for (lead of result()!.items; track lead.id) {
+              @for (lead of paged.items; track lead.id) {
                 <tr class="group cursor-pointer transition-colors hover:bg-zinc-50/80" (click)="openFromRow($event, lead)">
                   <td class="table-td max-w-[320px] pl-4">
                     <div class="flex items-center gap-2">
@@ -192,9 +192,8 @@
                       }
                     </div>
                     <p class="truncate text-[12px] text-zinc-500">{{ lead.email }}</p>
+                    <p class="tabular text-[12px] text-zinc-500">{{ lead.phone }}</p>
                   </td>
-                  <td class="table-td tabular hidden text-zinc-600 min-[1440px]:table-cell">{{ lead.phone }}</td>
-                  <td class="table-td hidden text-zinc-600 min-[1600px]:table-cell">{{ sourceLabels[lead.source] }}</td>
                   <td class="table-td"><app-status-badge [status]="lead.status" /></td>
                   <td class="table-td">
                     @if (lead.advisorName) {
@@ -217,7 +216,10 @@
                       <span class="text-zinc-500">Not scheduled</span>
                     }
                   </td>
-                  <td class="table-td tabular hidden text-zinc-600 2xl:table-cell">{{ lead.createdAt | date: 'd MMM y' }}</td>
+                  <td class="table-td">
+                    <p class="tabular text-zinc-700">{{ lead.createdAt | date: 'd MMM y' }}</p>
+                    <p class="text-[12px] text-zinc-500"><span class="sr-only">Source: </span>{{ sourceLabels[lead.source] }}</p>
+                  </td>
                   <td class="table-td hidden pr-4 text-right xl:table-cell">
                     <a [routerLink]="['/leads', lead.id]" class="btn btn-ghost btn-icon size-7 text-zinc-500 group-hover:text-zinc-700" [attr.aria-label]="'View or edit ' + lead.fullName">
                       <lucide-icon [img]="icons.open" [size]="16" />
@@ -231,7 +233,7 @@
 
         <!-- Phone and tablet list -->
         <ul class="divide-y divide-zinc-100 lg:hidden">
-          @for (lead of result()!.items; track lead.id) {
+          @for (lead of paged.items; track lead.id) {
             <li>
               <a [routerLink]="['/leads', lead.id]" class="block px-4 py-3.5 active:bg-zinc-50">
                 <div class="flex items-start justify-between gap-3">
@@ -268,10 +270,10 @@
 
       <div class="border-t border-zinc-100">
         <app-pagination
-          [page]="result()!.page"
-          [pageSize]="result()!.pageSize"
-          [totalCount]="result()!.totalCount"
-          [totalPages]="result()!.totalPages"
+          [page]="paged.page"
+          [pageSize]="paged.pageSize"
+          [totalCount]="paged.totalCount"
+          [totalPages]="paged.totalPages"
           (pageChange)="goToPage($event)"
           (pageSizeChange)="updateQuery({ pageSize: $event })"
         />

@@ -172,7 +172,9 @@
                     <p class="truncate text-[12px] text-zinc-500">{{ lead.advisorName ?? 'Unassigned' }}</p>
                   </div>
                   <div class="text-right">
-                    <p class="text-[12px] font-medium text-red-700">{{ relative(lead.nextFollowUpAt!) }}</p>
+                    @if (lead.nextFollowUpAt; as followUp) {
+                      <p class="text-[12px] font-medium text-red-700">{{ relative(followUp) }}</p>
+                    }
                     <p class="tabular text-[12px] text-zinc-500">{{ lead.value | currency: 'EUR' : 'symbol' : '1.0-0' }}</p>
                   </div>
                   <lucide-icon [img]="icons.chevron" [size]="15" class="text-zinc-300" />

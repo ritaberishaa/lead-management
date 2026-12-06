@@ -174,9 +174,9 @@
           </div>
           <div class="px-4 py-3">
             <dt class="text-[12px] text-zinc-500">Next follow-up</dt>
-            @if (saved.isOverdue) {
+            @if (saved.isOverdue && saved.nextFollowUpAt) {
               <dd class="mt-1.5"><app-flag-badge flag="overdue" /></dd>
-              <dd class="mt-1 text-[12px] text-zinc-600">Was due {{ saved.nextFollowUpAt | date: 'd MMM y, HH:mm' }} ({{ relative(saved.nextFollowUpAt!) }}).</dd>
+              <dd class="mt-1 text-[12px] text-zinc-600">Was due {{ saved.nextFollowUpAt | date: 'd MMM y, HH:mm' }} ({{ relative(saved.nextFollowUpAt) }}).</dd>
             } @else if (saved.nextFollowUpAt) {
               <dd class="mt-1 text-zinc-800">{{ saved.nextFollowUpAt | date: 'd MMM y, HH:mm' }}</dd>
               <dd class="mt-0.5 text-[12px] text-zinc-500">

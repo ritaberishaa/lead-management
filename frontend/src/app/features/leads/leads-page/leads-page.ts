@@ -32,9 +32,9 @@ import {
 import { ApiError } from '../../../core/data/api-error';
 import { CLOCK } from '../../../core/data/clock';
 import { LeadManagementApi } from '../../../core/data/lead-management-api';
-import { LoadState, toLoadState } from '../../../core/data/load-state';
+import { LOADING, toLoadState } from '../../../core/data/load-state';
 import { Advisor } from '../../../core/models/advisor.model';
-import { fromQueryParams, hasActiveFilters, toQueryParams } from '../../../core/data/lead-query-params';
+import { fromQueryParams, hasActiveFilters, oneOf, toQueryParams } from '../../../core/data/lead-query-params';
 import {
   DEFAULT_LEAD_QUERY,
   LEAD_SOURCES,
@@ -43,8 +43,6 @@ import {
   LEAD_STATUS_LABELS,
   LeadQuery,
   LeadSortField,
-  LeadSource,
-  LeadStatus,
   LeadView,
   PagedResult,
   SortDirection,
@@ -62,8 +60,15 @@ import { formatRelativeTime } from '../../../shared/utils/format';
 const SEARCH_DEBOUNCE_MS = 300;
 
 interface SortOption {
+  /** The <option> value, e.g. "value:desc". */
   readonly value: `${LeadSortField}:${SortDirection}`;
+  readonly sortBy: LeadSortField;
+  readonly sortDirection: SortDirection;
   readonly label: string;
+}
+
+function sortOption(sortBy: LeadSortField, sortDirection: SortDirection, label: string): SortOption {
+  return { value: `${sortBy}:${sortDirection}`, sortBy, sortDirection, label };
 }
 
 @Component({
@@ -101,12 +106,12 @@ export class LeadsPage {
   protected readonly statusLabels = LEAD_STATUS_LABELS;
   protected readonly sourceLabels = LEAD_SOURCE_LABELS;
   protected readonly sortOptions: readonly SortOption[] = [
-    { value: 'createdAt:desc', label: 'Newest first' },
-    { value: 'createdAt:asc', label: 'Oldest first' },
-    { value: 'value:desc', label: 'Highest value' },
-    { value: 'value:asc', label: 'Lowest value' },
-    { value: 'nextFollowUpAt:asc', label: 'Follow-up: soonest' },
-    { value: 'nextFollowUpAt:desc', label: 'Follow-up: latest' },
+    sortOption('createdAt', 'desc', 'Newest first'),
+    sortOption('createdAt', 'asc', 'Oldest first'),
+    sortOption('value', 'desc', 'Highest value'),
+    sortOption('value', 'asc', 'Lowest value'),
+    sortOption('nextFollowUpAt', 'asc', 'Follow-up: soonest'),
+    sortOption('nextFollowUpAt', 'desc', 'Follow-up: latest'),
   ];
 
   /** The URL is the single source of truth for search, filters, sorting and paging. */
@@ -126,7 +131,7 @@ export class LeadsPage {
       startWith(undefined),
       switchMap(() => toLoadState(this.api.getAdvisors())),
     ),
-    { initialValue: { status: 'loading' } as LoadState<Advisor[]> },
+    { initialValue: LOADING },
   );
   /** Advisor filter options; an advisor id from the URL stays selectable even if the list failed to load. */
   protected readonly advisorOptions = computed<Advisor[]>(() => {
@@ -229,12 +234,13 @@ export class LeadsPage {
     this.updateQuery({ page });
   }
 
+  /** "" (All statuses) or an unknown value becomes null, i.e. no filter. */
   protected onStatusChange(value: string): void {
-    this.updateQuery({ status: (value || null) as LeadStatus | null });
+    this.updateQuery({ status: oneOf(value, LEAD_STATUSES) });
   }
 
   protected onSourceChange(value: string): void {
-    this.updateQuery({ source: (value || null) as LeadSource | null });
+    this.updateQuery({ source: oneOf(value, LEAD_SOURCES) });
   }
 
   protected onAdvisorChange(value: string): void {
@@ -246,8 +252,10 @@ export class LeadsPage {
   }
 
   protected onSortChange(value: string): void {
-    const [sortBy, sortDirection] = value.split(':') as [LeadSortField, SortDirection];
-    this.updateQuery({ sortBy, sortDirection });
+    const option = this.sortOptions.find((candidate) => candidate.value === value);
+    if (option) {
+      this.updateQuery({ sortBy: option.sortBy, sortDirection: option.sortDirection });
+    }
   }
 
   /** Column header click: toggle the direction, or switch to this column with its natural direction. */
@@ -286,7 +294,7 @@ export class LeadsPage {
 
   /** Whole-row click for mouse users; keyboard users use the link in the first cell. */
   protected openFromRow(event: MouseEvent, lead: LeadView): void {
-    if ((event.target as HTMLElement).closest('a, button')) {
+    if (event.target instanceof Element && event.target.closest('a, button')) {
       return;
     }
     void this.router.navigate(['/leads', lead.id]);

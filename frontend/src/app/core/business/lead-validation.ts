@@ -73,7 +73,8 @@ export function validateLeadInput(input: LeadInput, advisorIds: readonly number[
     fail('nextFollowUpAt', "The value of 'nextFollowUpAt' is invalid or has the wrong format.");
   }
 
-  const value = input.value as number | null | undefined;
+  // unknown: a caller outside TypeScript may send null, a string or NaN; each case is checked below.
+  const value: unknown = input.value;
   if (value == null) fail('value', 'Value is required.');
   else if (typeof value !== 'number' || !Number.isFinite(value)) fail('value', "The value of 'value' is invalid or has the wrong format.");
   else if (value < c.minValue) fail('value', 'Value must be 0 or greater.');

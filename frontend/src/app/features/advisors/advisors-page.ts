@@ -5,7 +5,7 @@ import { RouterLink } from '@angular/router';
 import { BehaviorSubject, forkJoin, switchMap } from 'rxjs';
 import { Info, LucideAngularModule } from 'lucide-angular';
 import { LeadManagementApi } from '../../core/data/lead-management-api';
-import { LoadState, toLoadState } from '../../core/data/load-state';
+import { LOADING, toLoadState } from '../../core/data/load-state';
 import { AdvisorPerformance } from '../../core/models/advisor.model';
 import { DashboardStats } from '../../core/models/dashboard.model';
 import { ErrorState } from '../../shared/ui/error-state';
@@ -81,7 +81,7 @@ export class AdvisorsPage {
     this.reload$.pipe(
       switchMap(() => toLoadState(forkJoin({ performance: this.api.getAdvisorPerformance(), stats: this.api.getDashboardStats() }))),
     ),
-    { initialValue: { status: 'loading' } as LoadState<AdvisorsData> },
+    { initialValue: LOADING },
   );
 
   protected readonly totals = computed(() => {

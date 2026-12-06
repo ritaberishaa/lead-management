@@ -75,8 +75,9 @@ export function hasActiveFilters(query: LeadQuery): boolean {
   );
 }
 
-function oneOf<T extends string | number>(value: unknown, allowed: readonly T[]): T | null {
-  return allowed.includes(value as T) ? (value as T) : null;
+/** The allowed value equal to `value`, or null. Returns the item from `allowed`, so no cast is needed. */
+export function oneOf<T extends string | number>(value: unknown, allowed: readonly T[]): T | null {
+  return allowed.find((item) => item === value) ?? null;
 }
 
 /** A whole number from 1 to MAX_INT32 (larger numbers cannot be sent to the API), otherwise null. */

@@ -8,7 +8,7 @@ import { ChevronRight, CircleAlert, CircleCheck, LoaderCircle, LucideAngularModu
 import { ApiError } from '../../../core/data/api-error';
 import { CLOCK } from '../../../core/data/clock';
 import { LeadManagementApi } from '../../../core/data/lead-management-api';
-import { LoadState, toLoadState } from '../../../core/data/load-state';
+import { LOADING, LoadState, toLoadState } from '../../../core/data/load-state';
 import { LEAD_CONSTRAINTS, MAX_INT32 } from '../../../core/business/lead-validation';
 import { canTransitionLeadStatus } from '../../../core/business/lead-rules';
 import { Advisor } from '../../../core/models/advisor.model';
@@ -36,6 +36,16 @@ const PRIORITY_EXPLANATIONS: Readonly<Record<LeadPriority, string>> = {
   medium: 'Value of €1,000 or more. High priority applies to open leads only.',
   low: 'Value under €1,000.',
 };
+
+/**
+ * Angular numbers in-app navigations in history.state; 1 (or no number) means this page was opened
+ * directly. The state is checked rather than cast, because any script can write to history.state.
+ */
+function navigationIdOf(state: unknown): number {
+  return typeof state === 'object' && state !== null && 'navigationId' in state && typeof state.navigationId === 'number'
+    ? state.navigationId
+    : 1;
+}
 
 /** Details and edit page for /leads/:id, and the create page for /leads/new. */
 @Component({
@@ -96,7 +106,7 @@ export class LeadDetailPage implements HasUnsavedChanges {
       startWith(undefined),
       switchMap(() => toLoadState(this.api.getAdvisors())),
     ),
-    { initialValue: { status: 'loading' } as LoadState<Advisor[]> },
+    { initialValue: LOADING },
   );
   /**
    * Options for the advisor select. The lead's current advisor is always included, even when the
@@ -200,9 +210,7 @@ export class LeadDetailPage implements HasUnsavedChanges {
   protected cancel(): void {
     const saved = this.lead();
     this.form.reset(saved ? toFormValue(saved) : this.emptyFormValue);
-    // Angular numbers in-app navigations in history.state; 1 means this page was opened directly.
-    const navigationId = (history.state as { navigationId?: number } | null)?.navigationId ?? 1;
-    if (navigationId > 1) {
+    if (navigationIdOf(history.state) > 1) {
       this.location.back();
     } else {
       void this.router.navigate(['/leads']);

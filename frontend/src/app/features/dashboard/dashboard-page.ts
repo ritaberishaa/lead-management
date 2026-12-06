@@ -6,7 +6,7 @@ import { BehaviorSubject, forkJoin, map, switchMap } from 'rxjs';
 import { AlarmClock, ChevronRight, CircleCheck, Copy, LucideAngularModule, Plus, UserRoundX } from 'lucide-angular';
 import { CLOCK } from '../../core/data/clock';
 import { LeadManagementApi } from '../../core/data/lead-management-api';
-import { LoadState, toLoadState } from '../../core/data/load-state';
+import { LOADING, toLoadState } from '../../core/data/load-state';
 import { AdvisorPerformance } from '../../core/models/advisor.model';
 import { DashboardStats } from '../../core/models/dashboard.model';
 import { DEFAULT_LEAD_QUERY, LeadStatus, LeadView } from '../../core/models/lead.model';
@@ -89,7 +89,7 @@ export class DashboardPage {
         ),
       ),
     ),
-    { initialValue: { status: 'loading' } as LoadState<DashboardData> },
+    { initialValue: LOADING },
   );
 
   protected readonly stats = computed(() => {

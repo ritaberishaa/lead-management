@@ -21,8 +21,9 @@ import { PAGE_SIZE_OPTIONS } from '../../core/models/lead.model';
       <label class="hidden items-center gap-2 sm:flex">
         <span>Rows</span>
         <select
+          #rows
           class="input input-sm w-[72px]"
-          (change)="pageSizeChange.emit(+$any($event.target).value)"
+          (change)="pageSizeChange.emit(+rows.value)"
           aria-label="Rows per page"
         >
           @for (size of pageSizes; track size) {
