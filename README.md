@@ -173,7 +173,6 @@ The first run needs a browser for Playwright: `npx playwright install chromium`.
 ```
 lead-management/
 ├── .editorconfig / .prettierrc         Shared editor and formatting conventions
-├── .vscode/                           Workspace settings and extension recommendations
 ├── .gitignore                         Shared ignore rules for backend, frontend and local files
 ├── README.md                          Setup, architecture, API reference and project decisions
 ├── backend/
@@ -197,7 +196,7 @@ lead-management/
 
 The repository uses one root `.gitignore` and this README for both applications. Runtime settings stay with the application they configure; TypeScript keeps separate configurations for the app, unit tests and end-to-end tests.
 
-Editor and formatting settings live at the repository root. Open this root folder in VS Code to use the shared settings: generated folders (`node_modules`, `.angular`, `dist`, test reports, `bin` and `obj`) are hidden from Explorer through `.vscode/settings.json`. These folders are recreated by installs, builds and tests, and are excluded from Git. The Playwright configuration lives beside its tests in `frontend/e2e/playwright.config.ts`; `npm run e2e` selects it automatically.
+Shared formatting conventions live at the repository root in `.editorconfig` and `.prettierrc`. VS Code preferences in `.vscode/` stay local and are excluded from Git. Installs, builds and tests generate folders such as `node_modules`, `.angular`, `dist`, test reports, `bin` and `obj`; these are also excluded from Git. The Playwright configuration lives beside its tests in `frontend/e2e/playwright.config.ts`; `npm run e2e` selects it automatically.
 
 ## Technical decisions
 
